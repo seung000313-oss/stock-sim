@@ -30,7 +30,7 @@ function hold() {
   <details class="lform"><summary>CSV 불러오기(스케일2)</summary><p>열 이름에 종목명, 보유수량, 평균단가가 있으면 읽어요. 종목코드, 현재가, 업종 열도 있으면 함께 넣어요. 파일은 이 기기 밖으로 나가지 않아요.</p><input id="csvin" type="file" accept=".csv,text/csv"><p id="csvmsg" class="src"></p></details>`;
 }
 function watch() {
-  return `${LG.watch.length ? `<ul class="cards">${LG.watch.map((w, i) => `<li class="lcard"><h3>${esc(w.name)} <small>${esc(w.code)}</small></h3><p>${esc(w.thesis)}</p>${w.cond ? `<p class="cond">${icon('flag')}매수 검토 조건: ${esc(w.cond)}</p>` : ''}<p class="src">추가 ${esc(w.added)}</p><div class="row"><button class="btn sm pri" data-go="check:${esc(w.code)}">매수 전 점검</button><button class="btn sm danger" data-act="lwdel" data-i="${i}">빼기</button></div></li>`).join('')}</ul>` : '<p class="empty">관심 종목이 없어요. 사기 전에 이유와 조건을 먼저 적어 두는 곳이에요.</p>'}
+  return `${LG.watch.length ? `<ul class="cards">${LG.watch.map((w, i) => `<li class="lcard"><h3>${esc(w.name)} <small>${esc(w.code)}</small></h3><p>${esc(w.thesis)}</p>${w.cond ? `<p class="lcond">${icon('flag')}매수 검토 조건: ${esc(w.cond)}</p>` : ''}<p class="src">추가 ${esc(w.added)}</p><div class="row"><button class="btn sm pri" data-go="check:${esc(w.code)}">매수 전 점검</button><button class="btn sm danger" data-act="lwdel" data-i="${i}">빼기</button></div></li>`).join('')}</ul>` : '<p class="empty">관심 종목이 없어요. 사기 전에 이유와 조건을 먼저 적어 두는 곳이에요.</p>'}
   <details class="lform" open><summary>관심 종목 추가</summary><div class="grid">${field('wname', '종목명')}${field('wcode', '종목코드')}</div><label class="fld wide"><span>투자 논리(왜 관심이 있나)</span><input id="wthesis"></label><label class="fld wide"><span>매수 검토 조건(예: PER 10배 이하, 다음 실적 공시 뒤)</span><input id="wcond"></label><button class="btn pri" data-act="lwatch">추가</button></details>`;
 }
 function log() {
@@ -81,7 +81,7 @@ export function today_(D, S) {
   <section class="lform"><h2 class="sh">모의 계좌</h2>${flagList(pap)}<button class="btn sm" data-go="paper">모의 매매소로</button></section>
   <section class="lform"><h2 class="sh">복기</h2><p>${todo.length ? `복기할 매매가 ${todo.length}개 있어요.` : '밀린 복기가 없어요.'}</p>${todo.length ? '<button class="btn sm" data-go="review">복기실로</button>' : ''}</section>
   <section class="lform"><h2 class="sh">오늘의 훈련</h2>${rep.length ? `<p>복기에서 두 번 이상 놓친 개념이에요.</p><div class="row">${rep.slice(0, 3).map((c) => `<button class="btn sm pri" data-drill="${esc(c)}">${esc(name(c))}</button>`).join('')}</div>` : '<p>반복된 실수가 아직 없어요. 훈련장에서 다음 구역을 이어 가요.</p>'}<button class="btn sm" data-go="home">훈련장으로</button></section>
-  <section class="lform"><h2 class="sh">관심 종목 새 공시</h2><p>공시 자동 확인은 저장소에 DART 인증키를 넣은 뒤 켜져요. 지금은 관심 종목 ${LG.watch.length}개의 조건만 보여요.</p>${LG.watch.filter((w) => w.cond).map((w) => `<p class="cond">${esc(w.name)}: ${esc(w.cond)}</p>`).join('')}</section>`;
+  <section class="lform"><h2 class="sh">관심 종목 새 공시</h2><p>공시 자동 확인은 저장소에 DART 인증키를 넣은 뒤 켜져요. 지금은 관심 종목 ${LG.watch.length}개의 조건만 보여요.</p>${LG.watch.filter((w) => w.cond).map((w) => `<p class="lcond">${esc(w.name)}: ${esc(w.cond)}</p>`).join('')}</section>`;
 }
 
 // 단추와 입력. main.js의 ACT에 합쳐진다

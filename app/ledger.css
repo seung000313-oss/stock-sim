@@ -30,7 +30,7 @@
 .calc-out{margin-top:8px;font-weight:700}
 .cards{display:grid;gap:12px;margin-bottom:14px}.lcard{background:var(--paper);box-shadow:var(--box);padding:12px 14px}
 .lcard h2,.lcard h3{font:700 1rem/1.4 var(--head);margin-bottom:4px}.lcard h3 small,.lcard h2 small{color:var(--sub);font-weight:400}
-.cond{display:flex;gap:6px;align-items:center;margin-top:6px;font-size:.9rem}
+.lcond{display:flex;gap:6px;align-items:center;margin-top:6px;font-size:.9rem}
 .ck{display:grid;gap:6px;margin:8px 0}.ck li{display:flex;gap:8px;align-items:center;justify-content:space-between;font-size:.9rem}
 .ck label{display:flex;gap:8px;align-items:flex-start;flex:1}.ck input{width:20px;height:20px;flex:none;margin-top:2px}
 .ck.big li{background:var(--paper);box-shadow:var(--box);padding:10px 12px}

@@ -105,7 +105,7 @@ function finish(s) {
   after = () => { if (!ev.mate) return leave(); const who = ev.mate; ev.mate = null; trail = ['home', 'tales']; at = `story:m-${who}`; story(at.slice(6), leave); };
   const show = () => { phase('clear'); U.clear(app, { D, u, ev, bond: rose, bonds: S.bond, next: fresh || ev.passed, sfx, onNext: () => after(), onAgain: () => { if (ev.mate) return after(); at = 'home'; trail = []; go(`sub:${s.sub}`); }, onList: () => list(s, rose, ev, show) }); }; show();
 }
-function solved(s, bond, ev) { // 시장 사건를 해결했다. 처음이면 뒷이야기로 이어진다
+function solved(s, bond, ev) { // 시장 사건을 해결했다. 처음이면 뒷이야기로 이어진다
   const id = `b${s.crisis}-c`; trail = ['home']; phase('clear'); toTop(); C.solved(app, { D, s, ev, bond, sfx, onList: () => list(s, bond, ev, () => solved(s, bond, ev)), onNext: () => { if (S.tale[id]?.ends) { shown = s.crisis; return go('home'); } at = `story:${id}`; story(id, () => go('home')); } });
 }
 function list(s, rose, ev, ret = null) { // 푼 문제. 시드가 다했거나 개념 연습이 끝났을 때는 이 화면으로 끝난다
