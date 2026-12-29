@@ -1,0 +1,10 @@
+{
+  "name": "stock-sim",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "bank": "python3 -I tools/bank.py .",
+    "build": "python3 -I tools/bank.py . && python3 -I tools/build.py .",
+    "test": "node --test qa/*.test.mjs"
+  }
+}

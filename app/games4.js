@@ -1,4 +1,4 @@
-// 직접 쓰는 놀이: 암호 추리, 십자말풀이, 서류 교정, 수습생 교육, 영상 판독, 작업형 답안
+// 직접 쓰는 놀이: 암호 추리, 십자말풀이, 서류 교정, 신입 연구원 교육, 영상 판독, 작업형 답안
 import { $, $$, esc, keyed, anim } from './ui.js';
 import { pen } from './games2.js';
 import { novice } from './sets.js';
@@ -47,15 +47,15 @@ VIEW.fix = (host, x, c) => { // 틀린 줄을 고르고 바른 값을 쓴다
   f.addEventListener('submit', async (e) => { e.preventDefault(); if (busy || btn.disabled) return; busy = true; inp.readOnly = true; draw(); const bad = x.items.findIndex((o) => !o.ok), good = c.grade({ i: at, v: inp.value }) === 1; $$('u', host).forEach((u) => { u.textContent = ''; }); L[bad].classList.add(at === bad ? 'ok' : 'no'); if (at !== bad) L[at].classList.add('miss'); $('span', L[bad]).insertAdjacentHTML('beforeend', `<em>${esc(x.items[bad].key)}</em>`); c.hit(good); c.face(good ? 'happy' : 'hurt'); await c.wait(1.3); c.done({ i: at, v: inp.value }); }); draw();
 };
 
-VIEW.explain = (host, x, c) => { // 수습생에게 설명한다. 빠뜨린 것은 한 번 되묻는다
+VIEW.explain = (host, x, c) => { // 신입 연구원에게 설명한다. 빠뜨린 것은 한 번 되묻는다
   let tries = Number(c.draft[0]) === 2 ? 2 : 1, fix = null, touched = false; const parts = c.q.parts.filter((p) => p.keys.length);
-  host.innerHTML = `<form class="g-explain"><div class="pupil"></div><div class="chat"><p class="bub"><b>수습생</b>${x.need > 1 ? `${x.need}가지로 설명해 주세요.` : '설명해 주세요.'}</p></div><textarea rows="5" maxlength="900" spellcheck="false" aria-label="설명"></textarea><button class="btn pri">설명하기</button></form>`;
+  host.innerHTML = `<form class="g-explain"><div class="pupil"></div><div class="chat"><p class="bub"><b>신입 연구원</b>${x.need > 1 ? `${x.need}가지로 설명해 주세요.` : '설명해 주세요.'}</p></div><textarea rows="5" maxlength="900" spellcheck="false" aria-label="설명"></textarea><button class="btn pri">설명하기</button></form>`;
   const f = $('form', host), t = $('textarea', host), chat = $('.chat', host), look = (m) => { $('.pupil', host).innerHTML = novice(m); if (m !== 'calm') anim($('.pupil', host), [{ transform: 'none' }, { transform: `translateY(${m === 'happy' ? -8 : 3}px)`, offset: 0.4 }, { transform: 'none' }], 240, { fill: 'none' }); }; look('calm'); t.value = c.draft[1] ?? ''; t.addEventListener('input', () => c.keep([tries, t.value]));
-  const ask = (got) => { look('ask'); const miss = parts.filter((p) => !got.includes(p.i)).slice(0, x.need - got.length); chat.insertAdjacentHTML('beforeend', `<p class="bub"><b>수습생</b>${got.length ? `${got.length}가지는 알겠어요. ` : ''}${miss[0]?.cued && miss[0].cue ? `'${esc(miss[0].cue)}' 부분은 무엇인가요?` : `${x.need - got.length}가지가 더 있지 않나요?`}</p>`); }; if (tries === 2) ask(covered(c.q, t.value));
+  const ask = (got) => { look('ask'); const miss = parts.filter((p) => !got.includes(p.i)).slice(0, x.need - got.length); chat.insertAdjacentHTML('beforeend', `<p class="bub"><b>신입 연구원</b>${got.length ? `${got.length}가지는 알겠어요. ` : ''}${miss[0]?.cued && miss[0].cue ? `'${esc(miss[0].cue)}' 부분은 무엇인가요?` : `${x.need - got.length}가지가 더 있지 않나요?`}</p>`); }; if (tries === 2) ask(covered(c.q, t.value));
   f.addEventListener('submit', (e) => {
     e.preventDefault(); if (fix) return c.done(touched ? { fix } : { v: t.value, tries }); if (!norm(t.value)) return shake(t); const got = covered(c.q, t.value), good = got.length >= x.need;
     if (!good && tries === 1) { tries = 2; c.sfx('miss'); c.face('hint'); ask(got); c.keep([tries, t.value]); return focus(t); }
-    fix = parts.map((p) => got.includes(p.i)); t.readOnly = true; look(good ? 'happy' : 'calm'); chat.insertAdjacentHTML('beforeend', `<p class="bub"><b>수습생</b>${good ? '이제 알겠어요. 적어 둘게요.' : '남은 건 답안을 보고 외울게요.'}</p>`); t.insertAdjacentHTML('afterend', `<div class="sheet marks">${parts.map((p, i) => `<div class="line"><b>${i + 1}</b><span>${keyed(p.raw)}</span><button type="button" class="mk" data-i="${i}"></button></div>`).join('')}</div>`);
+    fix = parts.map((p) => got.includes(p.i)); t.readOnly = true; look(good ? 'happy' : 'calm'); chat.insertAdjacentHTML('beforeend', `<p class="bub"><b>신입 연구원</b>${good ? '이제 알겠어요. 적어 둘게요.' : '남은 건 답안을 보고 외울게요.'}</p>`); t.insertAdjacentHTML('afterend', `<div class="sheet marks">${parts.map((p, i) => `<div class="line"><b>${i + 1}</b><span>${keyed(p.raw)}</span><button type="button" class="mk" data-i="${i}"></button></div>`).join('')}</div>`);
     const paint = () => $$('.mk', f).forEach((b, i) => { b.setAttribute('aria-pressed', fix[i]); b.setAttribute('aria-label', `${i + 1}번 ${fix[i] ? '말함' : '빠짐'}`); b.innerHTML = pen(fix[i]); }); paint(); $('.marks', f).addEventListener('click', (ev) => { const b = ev.target.closest('.mk'); if (b) { fix[b.dataset.i] = !fix[b.dataset.i]; touched = true; paint(); } });
     c.sfx(good ? 'good' : 'miss'); c.face(good ? 'happy' : 'hurt'); f.lastElementChild.textContent = '확정'; $('.marks', f).scrollIntoView({ block: 'nearest' });
   }); focus(t);

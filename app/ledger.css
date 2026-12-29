@@ -1,0 +1,43 @@
+/* 첫 화면(연구소 단지)과 장부 화면 */
+.p-hub{padding-top:0}
+.hub{position:relative;width:100%;aspect-ratio:384/300;margin:0 auto;box-shadow:var(--box);background:#cfeeff}
+.hub canvas{width:100%;height:100%;display:block;image-rendering:pixelated}
+.htag{position:absolute;transform:translate(-50%,-100%);background:var(--paper);color:var(--ink);box-shadow:var(--box);padding:2px 7px;font:700 .75rem/1.3 var(--head);white-space:nowrap}
+.htag small{display:none}.htag:active{background:var(--yel)}
+.hubbar{display:flex;gap:12px;margin-top:16px;flex-wrap:wrap}.hubbar .btn{flex:1 1 160px}
+.cnt{display:inline-grid;place-items:center;min-width:1.5em;height:1.5em;background:var(--red);color:#fff;font-size:.8rem;padding:0 4px}
+.hubnote{margin-top:12px;color:var(--sub);font-size:.875rem;text-align:center}
+.tabs{display:flex;gap:6px;margin:8px 0 16px}.tab{flex:1;min-height:44px;background:var(--paper);box-shadow:var(--box);font-weight:700}.tab.on{background:var(--ink);color:#fff}
+.lsum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.lsum div{background:var(--paper);box-shadow:var(--box);padding:10px}.lsum small{display:block;color:var(--sub)}.lsum b{font:700 1.05rem/1.3 var(--head)}
+.up{color:var(--red)}.dn{color:var(--blue)}
+.flags{display:grid;gap:6px;margin:0 0 14px}.flags li{display:flex;gap:8px;align-items:flex-start;background:#fff4c2;box-shadow:var(--box);padding:8px 10px;font-size:.9rem}
+.flags .fl-stop,.flags .fl-weight,.flags .fl-sector{background:#ffd9d6}.flags .fl-target{background:#d9f5df}.flags .fl-price{background:var(--paper);color:var(--sub)}
+.ok-line{margin:0 0 14px;color:var(--sub)}
+.scroll{overflow-x:auto;margin-bottom:8px}
+.ltab{width:100%;border-collapse:collapse;background:var(--paper);box-shadow:var(--box);font-size:.875rem}
+.ltab th,.ltab td{padding:8px 6px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+.ltab .name{text-align:left;position:sticky;left:0;background:var(--paper)}.ltab td small{display:block;color:var(--sub);font-size:.75rem}
+.ltab td:last-child{display:flex;gap:4px}
+.src{color:var(--sub);font-size:.8rem;margin:6px 0}
+.empty{background:var(--paper);box-shadow:var(--box);padding:14px;margin-bottom:14px;color:var(--sub)}
+.lform{background:var(--paper);box-shadow:var(--box);padding:12px 14px;margin:14px 0}
+.lform summary{font-weight:700;cursor:pointer;min-height:32px}.lform .sh{margin-bottom:8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:10px 0}
+.fld{display:grid;gap:4px;font-size:.85rem;color:var(--sub)}.fld.wide{margin:10px 0}
+.fld input,.fld select{min-height:44px;padding:8px 10px;font-size:16px;color:var(--ink);background:#fff;border:2px solid var(--ink);border-radius:0;width:100%}
+.lform .row,.lcard .row{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
+.calc-out{margin-top:8px;font-weight:700}
+.cards{display:grid;gap:12px;margin-bottom:14px}.lcard{background:var(--paper);box-shadow:var(--box);padding:12px 14px}
+.lcard h2,.lcard h3{font:700 1rem/1.4 var(--head);margin-bottom:4px}.lcard h3 small,.lcard h2 small{color:var(--sub);font-weight:400}
+.cond{display:flex;gap:6px;align-items:center;margin-top:6px;font-size:.9rem}
+.ck{display:grid;gap:6px;margin:8px 0}.ck li{display:flex;gap:8px;align-items:center;justify-content:space-between;font-size:.9rem}
+.ck label{display:flex;gap:8px;align-items:flex-start;flex:1}.ck input{width:20px;height:20px;flex:none;margin-top:2px}
+.ck.big li{background:var(--paper);box-shadow:var(--box);padding:10px 12px}
+.ck .added small{color:var(--sub)}
+.jlist{display:grid;gap:8px;margin-bottom:14px}.jlist li{background:var(--paper);box-shadow:var(--box);padding:10px 12px;display:grid;gap:2px;font-size:.9rem}
+.jlist li.sell{border-left:6px solid var(--blue)}.jlist li.buy{border-left:6px solid var(--red)}.jlist small{color:var(--sub)}.jlist .warn{color:var(--red)}
+.tag{display:inline-block;font-size:.72rem;font-weight:700;padding:1px 6px;margin-right:6px;background:var(--ink);color:#fff;width:max-content}.tag.paper{background:#7b4fc9}
+.rv .grid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
+.btn.sure{background:var(--red);color:#fff}
+.foot{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}.foot .btn{flex:1 1 160px}

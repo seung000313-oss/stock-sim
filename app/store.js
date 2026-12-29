@@ -1,7 +1,7 @@
 // 저장. 원본과 압축 사본을 함께 두고, 진행 상황 전체를 담은 링크를 만든다
 import { clean, empty } from '../core/save.js';
 import { pack, unpack } from '../core/pack.js';
-const KEY = 'safety-sim:save', BAK = 'safety-sim:bak', HOME = 'https://seung000313-oss.github.io/safety-sim/'; // 링크를 열 곳은 언제나 공개 주소다
+const KEY = 'stock-sim:save', BAK = 'stock-sim:bak', HOME = 'https://seung000313-oss.github.io/stock-sim/'; // 링크를 열 곳은 언제나 공개 주소다
 let link = '', turn = 0, D = null;
 export let failed = false;
 const b64 = (u) => { let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, ''); };

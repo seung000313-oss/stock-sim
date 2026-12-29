@@ -1,6 +1,6 @@
 {
-  "name": "산업안전시뮬레이터",
-  "short_name": "산업안전시뮬레이터",
+  "name": "투자 복기실",
+  "short_name": "투자 복기실",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

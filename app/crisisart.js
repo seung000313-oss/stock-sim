@@ -1,4 +1,4 @@
-// 대형 이슈의 현장. 160×100 픽셀 장면을 코드로 그린다. r은 국면마다 남은 위기(1에서 0), T는 흐른 시간(초), m은 함께하는 네 사람의 색
+// 시장 사건의 현장. 160×100 픽셀 장면을 코드로 그린다. r은 국면마다 남은 위기(1에서 0), T는 흐른 시간(초), m은 함께하는 네 사람의 색
 const K = '#1b1a3a', STEEL = '#7d8a99', YEL = '#ffd400', RED = '#d3121f', WOOD = '#c99c62', SKIN = '#f3c9a5';
 const seq = (n, f) => { for (let i = 0; i < n; i++) f(i); }, wob = (i, m) => Math.floor((Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1) * m), sum = (r) => r.reduce((a, v) => a + v, 0) / r.length;
 function flame(d, x, y, w, h, T) { // 밑이 넓고 끝이 흔들리는 불

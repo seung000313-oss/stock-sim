@@ -21,29 +21,31 @@ import { unlockBank } from './lock.js';
 import { sfx, setSound, unlock, onSfx } from './audio.js';
 import { setFx } from './fx.js';
 import { music, setMusic, duck, playing } from './bgm.js';
+import * as LD from './ledger.js';
+import { hubHtml, mountHub, stopHub } from './hub.js';
 
 const app = $('#app'), D = {}; let S, at = 'home', trail = [], line = 0, briefed = '', shown = 1, pick = [], after = null, offer = null, fresh = false; // fresh: 새 판을 내려받아 다시 열기만 하면 되는 상태
 const load = async (f) => { const r = await fetch(`data/${f}.json`); if (!r.ok) throw Error(f); return r.json(); };
 document.documentElement.classList.toggle('app', navigator.standalone === true || matchMedia('(display-mode:standalone)').matches); // 홈 화면에서 연 앱
 const keep = () => { DB.keep(S); }, seed = () => SEED ?? crypto.getRandomValues(new Uint32Array(1))[0], TUNE = { story: null, taleend: null, clear: 'home', join: 'home', end: 'home', route: 'work', rested: 'work', report: null, again: null, act: 'tense', scene: null, fallen: 'tense', travel: 'calm' }, phase = (p) => { document.body.dataset.phase = p; if (TUNE[p] === null) return; if (p === 'play' || p === 'brief') return music(at === 'run' && ['boss', 'risk', 'crisis'].includes(S.run?.node?.kind) ? 'hard' : 'work'); music(TUNE[p] ?? 'home'); }, toTop = () => { app.scrollTop = 0; };
-const LEGAL = ['개인 학습용으로 만든 비공식 창작물입니다. HoYoverse(COGNOSPHERE)와 「원신」, 한국산업인력공단, 고용노동부, 안전보건공단과 제휴하거나 승인을 받지 않았습니다. 언급한 명칭과 상표는 각 권리자의 것입니다.', '등장인물의 이름과 이야기는 새로 지었고 그림은 이미지 생성 도구로 만들었습니다. 실존 인물이나 다른 작품의 인물이 아닙니다. 지도의 공장은 실제 시설을 본뜨지 않은 가상의 장소입니다.', '문제와 답은 산업안전기사 실기 응시자 복원 문제와 교재를 정리한 자료이고, 기출 변형과 신유형은 생성 도구로 만들었습니다. 기출의 저작권은 각 권리자에게 있습니다. 재배포와 상업적 이용을 금합니다. 권리자가 요청하면 삭제합니다.', '공식 정답이 아닙니다. 법령과 고시 개정으로 기준이 달라질 수 있으니 시험과 실무에서는 현행 법령을 확인하십시오. 이 내용을 실제 작업 지시나 안전 조치의 근거로 쓸 수 없으며, 그에 따른 손해를 책임지지 않습니다.', '학습 기록은 이 기기의 브라우저에만 저장되고 외부로 보내지 않습니다. 이어하기 링크에는 학습 기록이 들어 있습니다. 글꼴: Pretendard, Galmuri (SIL OFL 1.1).'];
+const LEGAL = ['개인 투자 공부와 기록을 위해 만든 비공식 도구입니다. 어떤 증권사, 거래소, 정부 기관과도 제휴하거나 승인을 받지 않았습니다.', '투자 권유가 아닙니다. 매매를 실행하거나 종목을 추천하지 않고, 판단과 책임은 사용자에게 있습니다. 세율, 거래 시간 같은 제도는 바뀔 수 있으니 문제와 화면에 적힌 기준일과 출처를 확인하십시오.', '등장인물의 이름과 이야기는 새로 지었습니다. 실존 인물이 아닙니다. 훈련 문제의 사례 기업은 이름을 가리고, 결과를 공개할 때만 이름을 보입니다.', '장부(보유, 관심, 일지, 규칙)와 학습 기록은 이 기기의 브라우저에만 저장되고 외부로 보내지 않습니다. 이어하기 링크에는 학습 기록만 들어 있습니다. 글꼴: Pretendard, Galmuri (SIL OFL 1.1).'];
 
 // 화면 이동. at은 지금 화면, trail은 지나온 화면이다
-const FIND = { menu: K.menu, rules: U.rules, train: U.train, dex: K.dex, wrong: K.wrong, people: K.people, stat: K.stat, load: K.load, set: K.settings, con: K.concept, who: K.person, tales: T.list };
+const FIND = { menu: K.menu, rules: U.rules, train: U.train, dex: K.dex, wrong: K.wrong, people: K.people, stat: K.stat, load: K.load, set: K.settings, con: K.concept, who: K.person, tales: T.list, ledger: LD.ledger, check: LD.check, paper: LD.paper, review: LD.review, today: LD.today_ };
 function render() {
-  $('#top').inert = false; P.stop(); T.stop(); G.stop(); C.stop(); const [k, v] = at.split(':'); try { sessionStorage.setItem('safety-sim:at', at); } catch { /* 없어도 된다 */ }
-  if (k === 'run') return S.run ? draw() : home(); if (k === 'practice') return practice(v); if (k === 'home') return home(); if (k === 'story') return story(v); if (k === 'guide') return guide(v);
+  $('#top').inert = false; P.stop(); T.stop(); G.stop(); C.stop(); stopHub(); const [k, v] = at.split(':'); try { sessionStorage.setItem('stock-sim:at', at); } catch { /* 없어도 된다 */ }
+  if (k === 'hub') return hub(); if (k === 'run') return S.run ? draw() : home(); if (k === 'practice') return practice(v); if (k === 'home') return home(); if (k === 'story') return story(v); if (k === 'guide') return guide(v);
   if (k === 'sub') { phase('sub'); const u = findSub(D.B, v); pick = pick.length ? pick.filter((m) => owned(D.B, S.star).includes(m)).slice(0, u.team) : []; if (u.team === 1) pick = [S.mate]; app.innerHTML = `<main class="page p-sub">${U.sub(D, S, v, pick)}</main>`; paint(app); return toTop(); }
   if (k === 'end' || !FIND[k]) return home(); if (k === 'who') { S.read = { ...S.read, [v]: bondLevel(D.B, S.bond[v] ?? 0) }; } phase(k); app.innerHTML = `<main class="page p-${k}">${FIND[k](D, S, v)}</main>`; toTop();
 }
-function go(to) { if (to === at) return render(); const was = at; if (to === 'home') trail = []; else if (at !== 'end') trail.push(at); at = to; if (to.startsWith('sub:') && !was.startsWith('sub:')) pick = S.team; render(); if (was === 'home' && at !== 'home') history.pushState({ in: 1 }, ''); }
-function back() { const c = $('.cover [data-act=stay]', app); if (c) return c.click(); at = trail.pop() ?? 'home'; if (at === 'run' && !S.run) at = 'home'; render(); }
-addEventListener('popstate', () => { if (at === 'home') return; back(); if (at !== 'home') history.pushState({ in: 1 }, ''); });
+function go(to) { if (to === at) return render(); const was = at; if (to === 'hub') trail = []; else if (to === 'home') trail = ['hub']; else if (at !== 'end') trail.push(at); at = to; if (to.startsWith('sub:') && !was.startsWith('sub:')) pick = S.team; render(); if (was === 'hub' && at !== 'hub') history.pushState({ in: 1 }, ''); }
+function back() { const c = $('.cover [data-act=stay]', app); if (c) return c.click(); at = trail.pop() ?? 'hub'; if (at === 'run' && !S.run) at = 'home'; render(); }
+addEventListener('popstate', () => { if (at === 'hub') return; back(); if (at !== 'hub') history.pushState({ in: 1 }, ''); });
 
-const PASS = 'safety-sim:pass'; // 새 판으로 바꿀 때는 시작 화면을 한 번 건너뛴다
+const PASS = 'stock-sim:pass'; // 새 판으로 바꿀 때는 시작 화면을 한 번 건너뛴다
 function start() { phase('start'); app.insertAdjacentHTML('beforeend', startHtml()); const n = $('.start', app); n.classList.toggle('calm', S.set.calm); $('#top').inert = true; $('.home', app).inert = true; paint(n); }
 function opened() { // 처음 온 사람은 바로 지도로, 하던 것이 있으면 최근 진행 상황을 본다
-  const n = $('.start', app); if (!n || n.classList.contains('told')) return; if (!DB.worth(S)) return home(); const next = nextSub(D.B, S.star), tale = Object.keys(S.tale).find((k) => S.tale[k]?.now);
+  const n = $('.start', app); if (!n || n.classList.contains('told')) return; if (!DB.worth(S)) return hub(); const next = nextSub(D.B, S.star), tale = Object.keys(S.tale).find((k) => S.tale[k]?.now);
   n.classList.add('told'); $('.optap', n).remove(); n.insertAdjacentHTML('beforeend', recentHtml(D, S, subOpen(D.B, S.star, next) ? next : '1-1', tale, pending(D.B, S.star))); $('.oplog h2', n).focus({ preventScroll: true });
 }
 function home(stay = false) {
@@ -51,11 +53,16 @@ function home(stay = false) {
   phase('home'); at = 'home'; trail = []; const next = nextSub(D.B, S.star); if (S.run?.sub && !stay) shown = findSub(D.B, S.run.sub).stage;
   app.innerHTML = U.home(D, S, shown, { mate: S.mate, line, next: subOpen(D.B, S.star, next) ? next : '1-1', issue: pending(D.B, S.star), failed: DB.failed, legal: LEGAL }); paint(app);
 }
-function guide(v) { // 개념서. 원고는 처음 열 때 읽는다
-  phase('guide'); const here = at, show = () => { if (at === here) { G.open(app, D, S, v); toTop(); } }; if (D.guide) return show();
-  top('<h1>개념서</h1>'); app.innerHTML = '<p class="boot">불러오는 중</p>'; G.chapters().then(() => { D.guide = true; show(); }).catch(() => { if (at === here) app.innerHTML = '<p class="boot">개념서를 불러오지 못했습니다. 통신을 확인하고 다시 열어 주십시오.</p>'; });
+function hub() { // 첫 화면: 연구소 단지
+  C.stop(); P.stop(); T.stop(); $('#top').inert = false; phase('home'); at = 'hub'; trail = []; top('<h1>투자 복기실</h1>', true);
+  const cleared = D.B.crisis.filter((c) => S.star[`b${c.stage}`]).length, Lg = LD.ledgerState(), fl = LD.flagCount();
+  app.innerHTML = `<main class="page p-hub">${hubHtml(LD.levels(S), cleared)}<section class="hubbar"><button class="btn pri" data-go="today">${icon('flag')}오늘 확인할 것${fl ? ` <b class="cnt">${fl}</b>` : ''}</button><button class="btn" data-go="home">${icon('play')}훈련 이어 가기</button></section><p class="hubnote">보유 ${Lg.holdings.length} · 관심 ${Lg.watch.length} · 일지 ${Lg.journal.length} · 해결한 시장 사건 ${cleared}/${D.B.crisis.length}</p></main>`; mountHub(app);
 }
-function ended(id) { // 이야기가 끝난 뒤 갈 곳. 대형 이슈의 앞 이야기는 현장으로, 뒷이야기를 처음 봤으면 다음 장소로 이어진다
+function guide(v) { // 개념 도감. 원고는 처음 열 때 읽는다
+  phase('guide'); const here = at, show = () => { if (at === here) { G.open(app, D, S, v); toTop(); } }; if (D.guide) return show();
+  top('<h1>개념 도감</h1>'); app.innerHTML = '<p class="boot">불러오는 중</p>'; G.chapters().then(() => { D.guide = true; show(); }).catch(() => { if (at === here) app.innerHTML = '<p class="boot">개념 도감를 불러오지 못했습니다. 통신을 확인하고 다시 열어 주십시오.</p>'; });
+}
+function ended(id) { // 이야기가 끝난 뒤 갈 곳. 시장 사건의 앞 이야기는 현장으로, 뒷이야기를 처음 봤으면 다음 장소로 이어진다
   const n = D.B.scenes.find((e) => e.id === id)?.stage; if (!n) return false; if (id.endsWith('o') && !S.star[`b${n}`]) { issue(n); return true; }
   if (id.endsWith('c') && S.tale[id].ends === 1) { phase('travel'); toTop(); C.travel(app, { D, n, sfx, onNext: () => { shown = Math.min(D.B.stages.length, n + 1); if (n === D.B.stages.length) shown = 1; go('home'); } }); return true; } return false;
 }
@@ -88,8 +95,8 @@ async function onDone(a) {
 }
 function route(s) {
   P.stop(); const p = D.cast[s.mate], rest = s.phase === 'rested', host = rest ? (s.team ? s.team.find((m) => D.cast[m].role === '안전') ?? s.mate : 'blue') : s.mate, h = D.cast[host], word = rest ? h.rest ?? h.good[2] : s.hp <= 2 ? p.bad[0] : p.hi[s.step % 3]; phase(rest ? 'rested' : 'route'); top(P.hud(s, D.B));
-  const card = (o, i) => (o.kind === 'rest' ? `<button class="way rest" data-way="${i}">${icon('cup')}<b>휴게소</b><small>체력 +${D.B.rest}</small>${chibi(s.team ? s.mate : 'blue')}</button>` : `<button class="way${o.kind === 'risk' ? ' risk' : ''}" data-way="${i}" style="--z:${COLOR[o.zone] ?? '#7d93ad'}">${icon(o.game)}<b>${P.GAME[o.game][0]}</b><small>${o.kind === 'risk' ? (s.team?.length > 1 ? '위험 작업 · 2인 1조' : '위험 작업') : s.sub ? P.GAME[o.game][1] : SHORT[o.zone] ?? '여러 구역'}</small>${o.kind === 'risk' ? (s.team ?? ['red']).slice(0, 1).map(chibi).join('') : ''}</button>`);
-  app.innerHTML = `<main class="page route"><ol class="trail" aria-label="근무 ${s.step + 1}/${D.B.steps + 1}">${Array.from({ length: D.B.steps + 1 }, (_, i) => `<li class="${i < s.step ? 'done' : i === s.step ? 'now' : ''}">${i === D.B.steps ? icon('flag') : i === s.step ? chibi(s.mate) : ''}</li>`).join('')}</ol><div class="duo"><div class="fig">${portrait(host, { mood: rest ? 3 : 2, name: h.name })}</div><p class="bub"><b>${h.name}</b>${esc(word)}</p></div><div class="ways">${rest ? '<button class="btn pri" data-act="next">다시 근무</button>' : s.opts.map(card).join('')}</div></main>`;
+  const card = (o, i) => (o.kind === 'rest' ? `<button class="way rest" data-way="${i}">${icon('cup')}<b>복기 휴게실</b><small>시드 +${D.B.rest}</small>${chibi(s.team ? s.mate : 'blue')}</button>` : `<button class="way${o.kind === 'risk' ? ' risk' : ''}" data-way="${i}" style="--z:${COLOR[o.zone] ?? '#7d93ad'}">${icon(o.game)}<b>${P.GAME[o.game][0]}</b><small>${o.kind === 'risk' ? (s.team?.length > 1 ? '실전 사례 · 두 사람' : '실전 사례') : s.sub ? P.GAME[o.game][1] : SHORT[o.zone] ?? '여러 구역'}</small>${o.kind === 'risk' ? (s.team ?? ['red']).slice(0, 1).map(chibi).join('') : ''}</button>`);
+  app.innerHTML = `<main class="page route"><ol class="trail" aria-label="훈련 ${s.step + 1}/${D.B.steps + 1}">${Array.from({ length: D.B.steps + 1 }, (_, i) => `<li class="${i < s.step ? 'done' : i === s.step ? 'now' : ''}">${i === D.B.steps ? icon('flag') : i === s.step ? chibi(s.mate) : ''}</li>`).join('')}</ol><div class="duo"><div class="fig">${portrait(host, { mood: rest ? 3 : 2, name: h.name })}</div><p class="bub"><b>${h.name}</b>${esc(word)}</p></div><div class="ways">${rest ? '<button class="btn pri" data-act="next">다시 출근</button>' : s.opts.map(card).join('')}</div></main>`;
 }
 function finish(s) {
   P.stop(); const team = s.team ?? [s.mate], lv = (v) => team.map((m) => bondLevel(D.B, v.bond[m] ?? 0)), was = lv(S), e = settle(D.B, S, s); S = e.S; keep(); const now = lv(S), rose = team.filter((_, i) => now[i] > was[i]); at = 'end'; trail = s.sub ? ['home', `sub:${s.sub}`] : trail; if (e.ev.star === null) return list(s, rose, e.ev); if (s.crisis) return solved(s, rose, e.ev);
@@ -98,11 +105,11 @@ function finish(s) {
   after = () => { if (!ev.mate) return leave(); const who = ev.mate; ev.mate = null; trail = ['home', 'tales']; at = `story:m-${who}`; story(at.slice(6), leave); };
   const show = () => { phase('clear'); U.clear(app, { D, u, ev, bond: rose, bonds: S.bond, next: fresh || ev.passed, sfx, onNext: () => after(), onAgain: () => { if (ev.mate) return after(); at = 'home'; trail = []; go(`sub:${s.sub}`); }, onList: () => list(s, rose, ev, show) }); }; show();
 }
-function solved(s, bond, ev) { // 대형 이슈를 해결했다. 처음이면 뒷이야기로 이어진다
+function solved(s, bond, ev) { // 시장 사건를 해결했다. 처음이면 뒷이야기로 이어진다
   const id = `b${s.crisis}-c`; trail = ['home']; phase('clear'); toTop(); C.solved(app, { D, s, ev, bond, sfx, onList: () => list(s, bond, ev, () => solved(s, bond, ev)), onNext: () => { if (S.tale[id]?.ends) { shown = s.crisis; return go('home'); } at = `story:${id}`; story(id, () => go('home')); } });
 }
-function list(s, rose, ev, ret = null) { // 푼 문제. 체력이 다했거나 개념 연습이 끝났을 때는 이 화면으로 끝난다
-  phase('end'); const p = D.cast[s.mate], drill = !!s.concept; top(`<h1>${ret ? '푼 문제' : drill ? '연습 끝' : s.clear ? '퇴근' : '기준 미달'}</h1>`);
+function list(s, rose, ev, ret = null) { // 푼 문제. 시드가 다했거나 개념 연습이 끝났을 때는 이 화면으로 끝난다
+  phase('end'); const p = D.cast[s.mate], drill = !!s.concept; top(`<h1>${ret ? '푼 문제' : drill ? '연습 끝' : s.clear ? '장 마감' : '기준 미달'}</h1>`);
   app.innerHTML = `<main class="page end">${ret ? '' : `<div class="duo"><div class="fig">${portrait(s.mate, { mood: s.clear ? 'happy' : 'hurt', name: p.name })}</div><div><p class="bub"><b>${p.name}</b>${esc(p[s.clear ? 'good' : 'bad'][s.log.length % 3])}</p><dl class="nums"><div><dt>맞힘</dt><dd>${ev.ok}<small> / ${ev.all}</small></dd></div>${s.clear ? `<div><dt>연속</dt><dd>${s.best}</dd></div>` : `<div><dt>통과</dt><dd>${need(D.B, ev.all, 0)}</dd></div>`}<div><dt>호감도</dt><dd>+${ev.gain[s.mate]}</dd></div></dl></div></div>`}${rose.map((m) => `<p class="unlock">${icon('star')}${D.cast[m].name} 호감도 ${bondLevel(D.B, S.bond[m])}</p>`).join('')}<ul class="done">${s.log.map((l) => { const q = D.bank.byId.get(l.id); return `<li class="${l.s >= D.B.pass ? 'ok' : 'no'}"><details><summary>${icon(l.s >= D.B.pass ? 'ok' : 'no')}<span>${esc(q.p)}</span></summary>${K.model(q)}</details></li>`; }).join('')}</ul><div class="foot">${ret ? '<button class="btn pri" data-k="ret">결과로 돌아가기</button>' : s.sub ? `<button class="btn pri" data-act="retry">다시 도전</button>` : '<button class="btn pri" data-act="back">돌아가기</button>'}</div></main>`; toTop();
   $('[data-k=ret]', app)?.addEventListener('click', ret);
 }
@@ -125,7 +132,7 @@ function watch(sw) { // 새 판을 받으면 첫 화면에서 저절로 바꾼�
   sw.register('sw.js').catch(() => {}); document.addEventListener('visibilitychange', () => { if (!document.hidden) sw.getRegistration().then((r) => r?.update()).catch(() => {}); });
 }
 const ACT = {
-  home: () => go('home'), begin: opened, back, resume: () => { briefed = ''; go('run'); }, next: step, depart: () => { const id = at.split(':')[1]; if (pick.length === findSub(D.B, id).team) enter(id, [...pick]); }, retry: () => { const id = trail.at(-1)?.split(':')[1]; at = 'home'; trail = []; go(id ? `sub:${id}` : 'home'); },
+  home: () => go('hub'), train: () => go('home'), begin: opened, back, resume: () => { briefed = ''; go('run'); }, next: step, depart: () => { const id = at.split(':')[1]; if (pick.length === findSub(D.B, id).team) enter(id, [...pick]); }, retry: () => { const id = trail.at(-1)?.split(':')[1]; at = 'home'; trail = []; go(id ? `sub:${id}` : 'home'); },
   veil: () => G.veiled(app), pdf: (b) => G.pdf(b), turn: (b) => { const { id, done } = b.dataset; if (done && !S.note.includes(done)) { S.note = [...S.note, done]; keep(); } if (!id) return back(); at = `guide:${id}`; const ch = `guide:${id.split('.')[0]}`; if (/^guide:\d-\d$/.test(trail.at(-1) ?? '')) trail[trail.length - 1] = ch; render(); },
   talk: () => { const p = D.cast[S.mate]; line++; $('#talk').innerHTML = `<b>${p.name}</b>${esc(p.hi[line % 3])}`; live(p.hi[line % 3]); const v = $('.desk .fig .who'); setMood(v, S.mate, [warm(S.mate), 2, 3][line % 3]); reactPortrait(v, 'tap'); },
   tale: (b) => { at = 'tales'; go(`story:${b.dataset.id}`); },
@@ -149,16 +156,16 @@ document.addEventListener('click', (e) => {
   else if (d.poke) { const p = D.cast[d.poke]; line++; const k = line % 9, m = [3, 2, 3, warm(d.poke), warm(d.poke), warm(d.poke), 1, 1, 1][k]; const v = $('.who', b); setMood(v, d.poke, m); reactPortrait(v, 'tap'); $('#talk').textContent = [...p.hi, ...p.good, ...p.bad][k]; } else ACT[d.act]?.(b);
 });
 app.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.plot,.veil mark')) { e.preventDefault(); e.target.dispatchEvent(new MouseEvent('click', { bubbles: true })); } });
-app.addEventListener('input', (e) => { if (e.target.id === 'find') { const h = K.find(D, S, e.target.value); $('#found').innerHTML = h; $('#shelf').hidden = !!h; } if (e.target.id === 'gfind') { const h = G.find(S, e.target.value); $('#gfound').innerHTML = h; $('#gshelf').hidden = !!h; } });
-app.addEventListener('change', (e) => { const k = e.target.dataset?.set; if (k) { S.set = { ...S.set, [k]: e.target.checked }; loud(); unlock(); keep(); } });
+app.addEventListener('input', (e) => { LD.onInput(e); if (e.target.id === 'find') { const h = K.find(D, S, e.target.value); $('#found').innerHTML = h; $('#shelf').hidden = !!h; } if (e.target.id === 'gfind') { const h = G.find(S, e.target.value); $('#gfound').innerHTML = h; $('#gshelf').hidden = !!h; } });
+app.addEventListener('change', (e) => { LD.onFile(e, render); const k = e.target.dataset?.set; if (k) { S.set = { ...S.set, [k]: e.target.checked }; loud(); unlock(); keep(); } });
 addEventListener('pointerdown', unlock, { passive: true });
 addEventListener('paste', (e) => { const t = e.clipboardData?.getData('text') ?? ''; if (/#s=[zj]/.test(t) && S) { e.preventDefault(); restore(t); } }); // 어느 화면에서든 링크를 붙여 넣으면 복구한다
 const fromLink = async () => { const h = location.hash; if (!h.startsWith('#s=')) return false; history.replaceState(history.state, '', location.pathname + location.search); return restore(h); };
 addEventListener('hashchange', fromLink);
 try {
   const [bank, zones, cast, balance, stages, clips, howto, tales, meet, fx, issues] = await Promise.all([document.body.dataset.lock ? unlockBank(app, document.body.dataset.lock) : load('bank'), ...['zones', 'cast', 'balance', 'stages', 'clips', 'howto', 'story', 'meet', 'fx', 'crisis'].map(load)]), B = { ...balance, stages, story: tales, meet, ...crisis(issues) }; Object.assign(D, { bank: index(bank, clips), zones, cast, B, howto }); D.bank.area = { ...areas(B), ...spots(B) }; setCast(cast);
-  S = await DB.boot(D); setFx(fx); onSfx(duck); loud(); globalThis.__sim = { music: playing, get s() { return S; }, D, round: () => round(D.bank, S.run), loops: loopCount, link: () => DB.copy(S).then((r) => r.text) }; shown = Math.max(...stages.filter((st) => stageOpen(B, S.star, st.id)).map((st) => st.id)); let was = ''; try { was = sessionStorage.getItem('safety-sim:at') ?? ''; } catch { /* 처음 연 창 */ }
+  S = await DB.boot(D); setFx(fx); onSfx(duck); loud(); globalThis.__sim = { music: playing, get s() { return S; }, D, round: () => round(D.bank, S.run), loops: loopCount, link: () => DB.copy(S).then((r) => r.text) }; shown = Math.max(...stages.filter((st) => stageOpen(B, S.star, st.id)).map((st) => st.id)); let was = ''; try { was = sessionStorage.getItem('stock-sim:at') ?? ''; } catch { /* 처음 연 창 */ }
   let pass = SEED !== null && !location.search.includes('start'); try { pass ||= !!sessionStorage.getItem(PASS); sessionStorage.removeItem(PASS); } catch { /* 저장소를 못 쓰는 창 */ } // 시드를 준 검사 주소는 지도부터 연다
-  home(); if (!(await fromLink())) { if (was === 'run' && S.run) ACT.resume(); else if (was.startsWith('story:') && S.tale[was.slice(6)]?.now) { go('tales'); go(was); } else if (was.startsWith('guide')) { go('menu'); if (was !== 'guide') go('guide'); go(was); } else if (!pass) start(); } // 화면이 저절로 새로고침돼도 하던 문제나 이야기로 돌아온다
+  Object.assign(ACT, LD.acts({ render, go })); hub(); if (!(await fromLink())) { if (was === 'run' && S.run) ACT.resume(); else if (was.startsWith('story:') && S.tale[was.slice(6)]?.now) { go('tales'); go(was); } else if (was.startsWith('guide')) { go('menu'); if (was !== 'guide') go('guide'); go(was); } else if (!pass) start(); } // 화면이 저절로 새로고침돼도 하던 문제나 이야기로 돌아온다
   if ('serviceWorker' in navigator && document.body.dataset.build && location.protocol === 'https:' && !/claude/.test(location.hostname)) watch(navigator.serviceWorker);
 } catch (e) { console.error(e); app.innerHTML = '<p class="boot">자료를 불러오지 못했습니다. 새로고침해 주십시오.</p>'; }

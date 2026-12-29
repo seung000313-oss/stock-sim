@@ -1,5 +1,5 @@
 // 개념서 원고를 읽는다. 원고는 data/guide/*.txt이고 문법은 docs/GAME.md의 '개념서'에 있다
-export const PARTS = ['산업재해 예방과 안전교육', '기계 안전', '전기·화학 안전', '건설 안전', '보호구와 안전보건표지', '위험성평가'];
+export const PARTS = ['시장의 기초', '재무제표', '가치평가', '거시경제', '공시', '포트폴리오와 마음'];
 const NOISE = /[[\]\s·,()]/g, cells = (l) => l.slice(1, l.endsWith('|') ? -1 : undefined).split('|').map((c) => c.trim());
 export function parse(text) {
   const out = []; let ch = null, it = null, last = null;

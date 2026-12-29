@@ -1,4 +1,4 @@
-// 개념서 화면: 목차, 장, 항목, 인쇄본. 원고 해석과 찾기는 core/guide.js가 맡는다
+// 개념 도감 화면: 목차, 장, 항목, 인쇄본. 원고 해석과 찾기는 core/guide.js가 맡는다
 import { $, $$, esc, keyed, icon, live, loop, toast, top } from './ui.js';
 import { portrait } from './art.js';
 import { film } from './clips.js';
@@ -21,14 +21,14 @@ const body = (D, it) => it.body.map((b) => (b.t === 'say' ? say(D, b.v) : SHOW[b
 const real = (k) => { const m = media[k]; return m ? `<figure class="real"><video src="media/${m.file}" poster="media/${m.poster}" controls loop muted playsinline preload="none" aria-label="${esc(m.title)}"></video><figcaption>${esc(m.title)}<small>${esc(m.by)} · ${esc(m.license)} · <a href="${esc(m.page)}" target="_blank" rel="noopener">출처</a></small></figcaption></figure>` : ''; };
 const row = (S, it) => `<button class="row gi" data-go="guide:${it.id}"><span class="gno">${it.id.split('.')[1]}</span><b>${esc(it.name)}</b>${it.clip ? icon('clip') : ''}${S.note.includes(it.id) ? `${icon('ok', 'rd')}<span class="sr">읽음</span>` : ''}</button>`;
 
-const pdfName = (id) => `산안기 실기 개념서 ${id === 'all' ? '전체' : id.startsWith('part-') ? `Part ${id[5]} ${PARTS[id[5] - 1]}` : `${id} ${book.find((c) => c.id === id).name}`}.pdf`;
-const pdfLink = (id, label, cls = '') => { const t = `${icon('down')}${label}`, a = `class="btn ${cls}" aria-label="${esc(pdfName(id))} 내려받기"`; return globalThis.claude || navigator.standalone === true ? `<button ${a} data-act="pdf" data-id="${id}"${globalThis.claude ? ' hidden' : ''}>${t}</button>` : `<a ${a} href="pdf/${id}.pdf" download="${esc(pdfName(id))}">${t}</a>`; };
+const pdfName = (id) => `투자 개념 도감 ${id === 'all' ? '전체' : id.startsWith('part-') ? `Part ${id[5]} ${PARTS[id[5] - 1]}` : `${id} ${book.find((c) => c.id === id).name}`}.pdf`;
+const pdfLink = () => ''; const pdfLinkOld = (id, label, cls = '') => { const t = `${icon('down')}${label}`, a = `class="btn ${cls}" aria-label="${esc(pdfName(id))} 내려받기"`; return globalThis.claude || navigator.standalone === true ? `<button ${a} data-act="pdf" data-id="${id}"${globalThis.claude ? ' hidden' : ''}>${t}</button>` : `<a ${a} href="pdf/${id}.pdf" download="${esc(pdfName(id))}">${t}</a>`; };
 function shelf(S) {
-  top('<h1>개념서</h1>'); const all = flat(book), last = findItem(book, S.note.at(-1)), next = last?.next && !S.note.includes(last.next.id) ? last.next : all.find((v) => !S.note.includes(v.id));
+  top('<h1>개념 도감</h1>'); const all = flat(book), last = findItem(book, S.note.at(-1)), next = last?.next && !S.note.includes(last.next.id) ? last.next : all.find((v) => !S.note.includes(v.id));
   return `<div class="find"><input id="gfind" type="search" placeholder="개념 찾기" aria-label="개념 찾기" autocomplete="off"><span>${S.note.length} / ${all.length}</span></div><div id="gfound"></div><div id="gshelf">${next ? `<button class="btn pri wide" data-go="guide:${next.id}">${icon('play')}${S.note.length ? '이어 읽기' : '처음부터'}: ${esc(next.name)}</button>` : ''}${pdfLink('all', '전체 PDF 내려받기', 'wide gall')}${PARTS.map((n, i) => `<section class="gpart"><div class="gph"><h2><small>Part ${i + 1}</small>${esc(n)}</h2>${book.filter((c) => c.id[0] === String(i + 1)).length > 1 ? pdfLink(`part-${i + 1}`, 'PDF', 'sm') : ''}</div>${book.filter((c) => c.id[0] === String(i + 1)).map((c) => `<button class="row" data-go="guide:${c.id}"><span class="gno">${c.id}</span><b>${esc(c.name)}</b><small>${c.items.filter((v) => S.note.includes(v.id)).length} / ${c.items.length}</small></button>`).join('')}</section>`).join('')}</div>`;
 }
 function chapter(S, c) {
-  top(`<h1>개념서 ${c.id}</h1>`);
+  top(`<h1>개념 도감 ${c.id}</h1>`);
   return `<h2 class="gname">${esc(c.name)}</h2><p class="gintro">${esc(c.intro)}</p>${pdfLink(c.id, 'PDF 내려받기')}<nav class="glist" aria-label="항목">${c.items.map((it) => row(S, it)).join('')}</nav>`;
 }
 function item(D, S, f) {
@@ -55,5 +55,5 @@ export async function pdf(b) { // 아티팩트는 저장 창, 아이폰 홈 화�
   } catch (e) { if (e.name === 'NotAllowedError') toast('PDF를 받았습니다. 한 번 더 누르면 저장 창이 열립니다.'); else if (e.name !== 'AbortError') toast('저장하지 않았습니다.'); }
   b.disabled = false;
 }
-export const print = (D, c) => `<header class="ph"><p>산안기 실기 개념서 · Part ${c.id[0]} ${esc(PARTS[c.id[0] - 1])}</p><h1>${c.id} ${esc(c.name)}</h1><p>${esc(c.intro)}</p><ol>${c.items.map((it) => `<li>${esc(it.name)}</li>`).join('')}</ol></header>${c.items.map((it, i) => `<article class="gart"><h2><span>${i + 1}</span>${esc(it.name)}</h2><p class="easy">${keyed(it.easy)}</p>${it.clip ? film(it.clip) : ''}${body(D, it)}</article>`).join('')}`; // PDF용. tools/pdf.mjs가 부른다
-export const cover = (name, l) => `<section class="cover1"><h1>산안기 실기 개념서<br>${esc(name)}</h1><ul>${l.map((c) => `<li><b>${c.id}</b>${esc(c.name)}</li>`).join('')}</ul></section>`; // 묶음 PDF의 첫 쪽
+export const print = (D, c) => `<header class="ph"><p>투자 개념 도감 · Part ${c.id[0]} ${esc(PARTS[c.id[0] - 1])}</p><h1>${c.id} ${esc(c.name)}</h1><p>${esc(c.intro)}</p><ol>${c.items.map((it) => `<li>${esc(it.name)}</li>`).join('')}</ol></header>${c.items.map((it, i) => `<article class="gart"><h2><span>${i + 1}</span>${esc(it.name)}</h2><p class="easy">${keyed(it.easy)}</p>${it.clip ? film(it.clip) : ''}${body(D, it)}</article>`).join('')}`; // PDF용. tools/pdf.mjs가 부른다
+export const cover = (name, l) => `<section class="cover1"><h1>투자 개념 도감<br>${esc(name)}</h1><ul>${l.map((c) => `<li><b>${c.id}</b>${esc(c.name)}</li>`).join('')}</ul></section>`; // 묶음 PDF의 첫 쪽
