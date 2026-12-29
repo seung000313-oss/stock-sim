@@ -43,7 +43,7 @@ function back() { const c = $('.cover [data-act=stay]', app); if (c) return c.cl
 addEventListener('popstate', () => { if (at === 'hub') return; back(); if (at !== 'hub') history.pushState({ in: 1 }, ''); });
 
 const PASS = 'stock-sim:pass'; // 새 판으로 바꿀 때는 시작 화면을 한 번 건너뛴다
-function start() { phase('start'); app.insertAdjacentHTML('beforeend', startHtml()); const n = $('.start', app); n.classList.toggle('calm', S.set.calm); $('#top').inert = true; $('.home', app).inert = true; paint(n); }
+function start() { phase('start'); app.insertAdjacentHTML('beforeend', startHtml()); const n = $('.start', app); n.classList.toggle('calm', S.set.calm); $('#top').inert = true; const under = $('.home, .hub', app); if (under) under.inert = true; paint(n); }
 function opened() { // 처음 온 사람은 바로 지도로, 하던 것이 있으면 최근 진행 상황을 본다
   const n = $('.start', app); if (!n || n.classList.contains('told')) return; if (!DB.worth(S)) return hub(); const next = nextSub(D.B, S.star), tale = Object.keys(S.tale).find((k) => S.tale[k]?.now);
   n.classList.add('told'); $('.optap', n).remove(); n.insertAdjacentHTML('beforeend', recentHtml(D, S, subOpen(D.B, S.star, next) ? next : '1-1', tale, pending(D.B, S.star))); $('.oplog h2', n).focus({ preventScroll: true });
