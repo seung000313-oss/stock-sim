@@ -1,13 +1,15 @@
-// 인물 그림. 몸 한 장 위에 단계별 얼굴과 효과를 겹친다. mood는 1 낯가림, 2 호기심, 3 미소, 4 설렘, 5 윙크, 6 활짝 웃음
+// 인물 그림. 몸 한 장과 표정 시트(얼굴만 보이는 자리)를 쓴다. mood는 1 낯가림, 2 호기심, 3 미소, 4 설렘, 5 윙크, 6 활짝 웃음
 import { esc, PACE, still } from './ui.js';
 let cast = {};
 const NAMED = { hurt: 1, hint: 2, calm: 3, happy: 5 }, FACE = [146, 66, 218, 218];
 export const setCast = (c) => { cast = c; };
 export const src = (who) => `assets/cast/${who}.webp`;
+const sheet = (who, n) => `assets/cast/${who}-${Math.min(6, Math.max(1, Number(n) || 3))}.webp`;
 export const frame = (who) => cast[who].img;
 const at = ([x, y, w, h]) => `x="${x}" y="${y}" width="${w}" height="${h}"`;
 export const portrait = (who, { mood = 3, name = '', face = false, cls = 'who' } = {}) => {
   const i = cast[who].img, n = NAMED[mood] ?? mood;
+  if (face && i.sheet) return `<svg class="${cls} face" viewBox="0 0 256 256" preserveAspectRatio="xMidYMid slice" data-who="${who}" data-mood="${n}" data-sheet ${name ? `role="img" aria-label="${esc(name)}"` : 'aria-hidden="true"'}><image data-face-layer href="${sheet(who, n)}" x="0" y="0" width="256" height="256"/></svg>`; // Dot 표정 시트의 한 칸
   return `<svg class="${cls}${face ? ' face' : ''}" viewBox="${(face ? FACE : i.box).join(' ')}" preserveAspectRatio="xMidYMax ${face ? 'slice' : 'meet'}" data-who="${who}" data-mood="${n}" ${name ? `role="img" aria-label="${esc(name)}"` : 'aria-hidden="true"'}><image href="${src(who)}" ${at(i.base)}/>${i.face[n] ? `<image data-face-layer href="assets/cast/${who}-${n}.webp" ${at(i.face[n])}/>` : ''}</svg>`;
 };
 export const chibi = (who) => portrait(who, { cls: 'chibi' });
@@ -27,6 +29,7 @@ export function setMood(svg, who, mood) {
   const n = NAMED[mood] ?? mood, task = {}, i = cast[who].img;
   pending.set(svg, task);
   if (svg.dataset.mood === String(n)) return true;
+  if (svg.hasAttribute('data-sheet')) { const url = sheet(who, n); prepared(url).then((ok) => { if (ok && pending.get(svg) === task && svg.isConnected) { svg.querySelector('[data-face-layer]')?.setAttribute('href', url); svg.dataset.mood = n; } }); return true; }
   const apply = () => {
     if (pending.get(svg) !== task || !svg.isConnected) return;
     const prev = svg.querySelector('[data-face-layer]');

@@ -14,6 +14,7 @@
 - tools/build.py: sw.js 파일 목록과 판 번호, index.html data-build를 채운다. npm run build / npm test.
 - 검사: qa/ledger.test.mjs 8개, qa/run.test.mjs 2개(1스테이지 6개 소단원 끝까지, 모두 틀리면 기준 미달) 통과. 헤드리스 크로미움으로 첫 화면·장부·모의 매매·복기·훈련 시작 확인, 오류 없음.
 - 남은 일: 2~6스테이지 문제, 훈련 판정 화면의 '내 규칙에 추가' 연결, 그림·배경의 공장 흔적 바꾸기, 블라인드 사례용 데이터 파이프라인(공개 전환과 Secrets 키 뒤), Dot 그림 교체, 밸런스·QA·배포.
+- 5단계(일부): 승현이 보낸 Dot 그림 zip 반영. tools/sprites.py가 몸(1024x1536)을 절반 최근접으로 줄여 assets/cast/{key}.webp, 표정 3x2를 {key}-1..6.webp, 보스를 assets/boss/{n}.webp·{n}-hit.webp로 만든다. 표정 칸은 얼굴 자리(face 모드)에 그대로 쓰고, 몸 그림에는 표정을 겹치지 않는다. 보스는 시장 사건 화면에 서고 남은 위기만큼 커진다. 도하린(harin) 그림은 zip에 없어 임시 그림 그대로.
 
 ## 직접 확인하지 못한 것
 - 스케일2 CSV의 실제 열 이름

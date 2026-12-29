@@ -41,3 +41,7 @@
 .rv .grid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
 .btn.sure{background:var(--red);color:#fff}
 .foot{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}.foot .btn{flex:1 1 160px}
+
+.who image,.chibi image,.cs-boss{image-rendering:pixelated}
+.cs-boss{position:absolute;left:50%;bottom:4%;height:calc(52% + var(--v,.5)*38%);max-width:62%;object-fit:contain;translate:-50% 0;pointer-events:none;filter:drop-shadow(0 4px 0 #0006);transition:height .5s}.cs-boss.hit{animation:bhit .5s steps(4)}@keyframes bhit{0%,100%{translate:-50% 0}25%{translate:calc(-50% - 6px) 0}75%{translate:calc(-50% + 6px) 0}}.cs.win .cs-boss{opacity:.92}
+.cs-view .cs-g{z-index:3}
