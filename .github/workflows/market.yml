@@ -1,6 +1,7 @@
 name: site and market data
 # 사이트를 GitHub Pages에 올리면서 시장 자료를 함께 넣는다. 자료는 저장소에 커밋하지 않는다(용량이 계속 늘기 때문).
-# 쓰려면 Settings > Pages > Source를 'GitHub Actions'로 바꾼다. 키가 없으면 지어낸 예시 자료만 올라간다.
+# 쓰려면 비밀값 DATA_GO_KR_KEY(필수)와 DART_API_KEY(공시)를 넣고, Settings > Pages > Source를 'GitHub Actions'로 바꾼다.
+# 키가 없으면 이 작업은 건너뛰고, 사이트는 main 브랜치에서 지어낸 예시 자료로 열린다.
 on:
   push:
     branches: [main]
@@ -15,7 +16,18 @@ concurrency:
   group: pages
   cancel-in-progress: false
 jobs:
+  check:  # 키를 넣기 전에는 아무것도 하지 않는다(지금처럼 main 브랜치에서 바로 배포)
+    runs-on: ubuntu-latest
+    outputs:
+      on: ${{ steps.k.outputs.on }}
+    steps:
+      - id: k
+        env:
+          KEY: ${{ secrets.DATA_GO_KR_KEY }}
+        run: if [ -n "$KEY" ]; then echo "on=1"; else echo "on=0"; fi >> "$GITHUB_OUTPUT"
   build:
+    needs: check
+    if: needs.check.outputs.on == '1'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
