@@ -7,7 +7,7 @@ src = sys.argv[1]; root = sys.argv[2] if len(sys.argv) > 2 else '.'
 KEY = {'harin': 'blue', 'taeo': 'red', 'bora': 'yellow'}  # Dot 파일 이름 → 게임 안 키
 cast = json.load(open(f'{root}/data/cast.json', encoding='utf-8'))
 half = lambda im: im.resize((im.width // 2, im.height // 2), Image.NEAREST)
-def save(im, path): im.save(path, 'WEBP', lossless=True, quality=100, method=6)
+def save(im, path): im.save(path, 'WEBP', lossless=True, quality=100, method=4)
 done, faces, skip = [], [], []
 for f in sorted(os.listdir(src)):
     name, ext = os.path.splitext(f)
