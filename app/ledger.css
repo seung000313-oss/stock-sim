@@ -45,3 +45,11 @@
 .who image,.chibi image,.cs-boss{image-rendering:pixelated}
 .cs-boss{position:absolute;left:50%;bottom:4%;height:calc(52% + var(--v,.5)*38%);max-width:62%;object-fit:contain;translate:-50% 0;pointer-events:none;filter:drop-shadow(0 4px 0 #0006);transition:height .5s}.cs-boss.hit{animation:bhit .5s steps(4)}@keyframes bhit{0%,100%{translate:-50% 0}25%{translate:calc(-50% - 6px) 0}75%{translate:calc(-50% + 6px) 0}}.cs.win .cs-boss{opacity:.92}
 .cs-view .cs-g{z-index:3}
+/* 제안 탭 */
+.adv-head{display:grid;gap:6px;margin:8px 0}.adv-sample{display:flex;gap:8px;align-items:flex-start;padding:10px 12px;background:#fff3c4;border:2px solid var(--ink);font-weight:600;line-height:1.5}.adv-sample .ic{flex:none;width:1.1rem;height:1.1rem;margin-top:2px;color:var(--red)}
+.afields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}.afields li{display:grid;gap:2px;padding:8px 10px;background:var(--paper);box-shadow:var(--box)}.afields small{color:var(--sub);font-size:.8125rem}.afields b{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.awhy{display:grid;gap:4px;margin:6px 0 10px;padding-left:1.1em;list-style:disc;line-height:1.55}.awhy li{overflow-wrap:anywhere}
+.aiss{display:grid;gap:6px}.aiss li{padding:8px 10px;background:var(--paper);box-shadow:var(--box);line-height:1.5}.aiss .t-1{box-shadow:var(--box),inset 4px 0 var(--red)}.aiss .t1{box-shadow:var(--box),inset 4px 0 var(--blue)}.aiss small{color:var(--sub)}
+.acands{display:grid;gap:14px}.acand{padding:12px;background:var(--paper);box-shadow:var(--box);display:grid;gap:6px;line-height:1.5}.acand header{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px}.acand header small{color:var(--sub)}.asc{margin-left:auto;font:700 1.25rem/1 var(--head);font-style:normal;color:var(--blue)}
+.aparts{display:flex;flex-wrap:wrap;gap:4px}.aparts span{padding:1px 6px;background:var(--bg);font-size:.8125rem;font-variant-numeric:tabular-nums}.acon{color:var(--red)}.amiss{color:var(--sub)}.aplan{border-top:1px dashed var(--line);padding-top:6px}.aplan h3{font-weight:700}.fillbox{border-top:1px dashed var(--line);padding-top:8px;display:grid;gap:8px}
+.tag.warn{background:#ffe08a;color:var(--ink)}

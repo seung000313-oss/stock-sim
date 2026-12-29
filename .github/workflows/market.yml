@@ -1,0 +1,52 @@
+name: site and market data
+# 사이트를 GitHub Pages에 올리면서 시장 자료를 함께 넣는다. 자료는 저장소에 커밋하지 않는다(용량이 계속 늘기 때문).
+# 쓰려면 Settings > Pages > Source를 'GitHub Actions'로 바꾼다. 키가 없으면 지어낸 예시 자료만 올라간다.
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '30 9 * * 1-5'   # 평일 18:30(한국 시간)
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 시세 누적본 불러오기
+        uses: actions/cache@v4
+        with:
+          path: .cache
+          key: px-${{ github.run_id }}
+          restore-keys: px-
+      - name: 사이트 폴더 만들기
+        run: |
+          mkdir _site
+          cp -r app assets core data icon.svg index.html manifest.json sw.js .nojekyll _site/
+      - name: 시장 자료 받기
+        env:
+          DART_API_KEY: ${{ secrets.DART_API_KEY }}
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          PX_STORE: .cache/px.json
+        run: python3 -I tools/market.py _site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.d.outputs.page_url }}
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v4

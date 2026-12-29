@@ -2,6 +2,7 @@
 // 계산은 core/ledger.js가 하고, 이 파일은 그리기와 입력만 맡는다. 장부는 이 기기의 브라우저에만 저장한다.
 import { $, esc, icon, top, toast } from './ui.js';
 import * as L from '../core/ledger.js';
+import { advise, adviseActs, loadMarket } from './advise.js';
 
 const KEY = 'stock-sim:ledger';
 let LG = load();
@@ -10,14 +11,14 @@ function save() { try { localStorage.setItem(KEY, JSON.stringify(LG)); } catch {
 export const ledgerState = () => LG;
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const won = L.won, pct = L.pct, val = (id) => $(`#${id}`)?.value?.trim() ?? '';
-const tabs = (now) => `<nav class="tabs">${[['hold', '보유'], ['watch', '관심'], ['log', '일지'], ['rules', '내 규칙']].map(([k, n]) => `<button class="tab${k === now ? ' on' : ''}" data-go="ledger:${k}">${n}</button>`).join('')}</nav>`;
+const tabs = (now) => `<nav class="tabs">${[['advise', '제안'], ['hold', '보유'], ['watch', '관심'], ['log', '일지'], ['rules', '내 규칙']].map(([k, n]) => `<button class="tab${k === now ? ' on' : ''}" data-go="ledger:${k}">${n}</button>`).join('')}</nav>`;
 const src = (t) => `<p class="src">${esc(t)}</p>`;
 const field = (id, label, v = '', type = 'text', extra = '') => `<label class="fld"><span>${label}</span><input id="${id}" type="${type}" value="${esc(v)}" ${type === 'number' ? 'inputmode="decimal"' : ''} ${extra}></label>`;
 const flagList = (f) => (f.length ? `<ul class="flags">${f.map((x) => `<li class="fl-${x.k}">${icon(x.k === 'price' ? 'bulb' : 'flag')}${esc(x.t)}</li>`).join('')}</ul>` : '<p class="ok-line">내 규칙을 넘은 종목이 없어요.</p>');
 
 // 장부 타워
-export function ledger(D, S, v = 'hold') {
-  top('<h1>장부 타워</h1>'); return `${tabs(v)}${({ hold, watch, log, rules })[v]?.() ?? hold()}`;
+export function ledger(D, S, v = 'advise') {
+  top('<h1>장부 타워</h1>'); return `${tabs(v)}${v === 'advise' ? advise(LG) : ({ hold, watch, log, rules })[v]?.() ?? hold()}`;
 }
 function hold() {
   const V = L.view(LG), f = L.flags(LG, V), dates = [...new Set(V.rows.map((r) => r.asof).filter(Boolean))].sort();
@@ -87,8 +88,10 @@ export function today_(D, S) {
 // 단추와 입력. main.js의 ACT에 합쳐진다
 export function acts({ render, go }) {
   const back = (msg) => { save(); render(); if (msg) toast(msg); };
+  loadMarket().then((ok) => { if (ok && document.querySelector('.adv-wait')) render(); });
   const find = (k) => LG.holdings.find((h) => h.code === k || h.name === k) ?? LG.watch.find((h) => h.code === k || h.name === k) ?? L.positions(LG.journal, true).find((h) => h.code === k || h.name === k);
   return {
+    ...adviseActs({ get: () => LG, set: (x) => { LG = x; }, back, today }),
     lprice() { const k = val('pcode'), p = Number(val('pval')), d = val('pdate') || today(), h = find(k); if (!k || !(p > 0)) return toast('종목과 종가를 넣어 주세요.'); const code = h?.code ?? k; LG = { ...LG, prices: { ...LG.prices, [code]: { p, d } } }; back(`${h?.name ?? k} 시세 ${won(p)}원(${d}) 저장`); },
     lhold() { const name = val('hname'), qty = Number(val('hqty')), avg = Number(val('havg')); if (val('hcash')) LG = { ...LG, cash: Number(val('hcash')) }; if (!name || !(qty > 0) || !(avg > 0)) { if (val('hcash')) return back('현금 저장'); return toast('종목명, 수량, 평균 단가를 넣어 주세요.'); } const code = val('hcode') || name; LG = { ...LG, holdings: [...LG.holdings.filter((h) => h.code !== code), { code, name, qty, avg, sector: val('hsector'), stop: Number(val('hstop')) || null, target: Number(val('htarget')) || null, thesis: val('hthesis'), date: today() }] }; back(`${name} 추가`); },
     ldel(b) { const c = b.dataset.code; if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.classList.add('sure'); return toast('한 번 더 누르면 지워요.'); } LG = { ...LG, holdings: LG.holdings.filter((h) => h.code !== c) }; back('지웠어요'); },

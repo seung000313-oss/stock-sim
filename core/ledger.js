@@ -24,6 +24,7 @@ export const empty = () => ({
   v: 1, holdings: [], watch: [], journal: [], reviews: [], prices: {},
   rules: { riskPct: 2, maxWeight: 20, maxSector: 40, stopPct: 8, rebalMonths: 3, fee: FEE, minScore: 9, check: CHECK.map((c) => ({ ...c, on: true })), added: [] },
   paper: { start: 10_000_000, cash: 10_000_000 },
+  profile: null, plans: [], // 사이트 제안: 총 투자금·감당 손실, 받아들인 매매 계획
 });
 export function clean(x) { // 저장된 값이 예전 모양이어도 빈칸을 채워 쓴다
   const e = empty(); if (!x || x.v !== 1) return e;

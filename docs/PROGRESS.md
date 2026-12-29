@@ -17,8 +17,12 @@
 - 5단계(일부): 승현이 보낸 Dot 그림 zip 반영. tools/sprites.py가 몸(1024x1536)을 절반 최근접으로 줄여 assets/cast/{key}.webp, 표정 3x2를 {key}-1..6.webp, 보스를 assets/boss/{n}.webp·{n}-hit.webp로 만든다. 표정 칸은 얼굴 자리(face 모드)에 그대로 쓰고, 몸 그림에는 표정을 겹치지 않는다. 보스는 시장 사건 화면에 서고 남은 위기만큼 커진다. 도하린은 따로 받아 반영: 전신은 어두운 반투명 배경이라 가장자리에서 채우기로 배경을 지우고(밝기 45 미만), 머리카락 사이 선은 닫힘 연산으로 메움. 원본이 4px 격자가 아니라 다른 인물보다 덜 또렷하다.
 - 휴대폰 글자 깨짐: app/ledger.css의 .cond가 스테이지 화면의 클리어 조건 목록(.cond)과 이름이 겹쳐 글자가 세로로 쪼개졌다. 장부 쪽을 .lcond로 바꿈. 놀이 이름·설명·아이콘을 투자 쪽으로 바꾸고(호가 오르기, 종목 담기, 뉴스 분류, 공시 점검 등), 역할 표시를 공격·수비·분석으로, '이어서 근무'와 '시장 사건가' 같은 남은 말을 고침. 놀이 그림(비계, 크레인 등)과 배경은 아직 공장 그림이다.
 - 능동형 장부 설계를 GAME.md '5. 능동형 장부'에 추가. 다음 구현: data/market/sample.json → core/score.js(규칙 점수와 근거) → 장부·관심 등록 시 이슈 카드 → Actions 워크플로(키는 승현이 Secrets에).
+- 능동형 장부(사이트가 먼저 제안) 구현: core/advisor.js(규칙 제안·후보 점수·매매 계획·체결 비교·이슈 카드·AI 쏠림 대리 지표), app/advise.js(장부 타워 첫 탭 '제안'), data/market/sample.json(지어낸 12종목, tools/sample_market.py), qa/advisor.test.mjs 5개. 실제 자료는 tools/market.py와 .github/workflows/market.yml(Pages를 Actions로 배포, 자료는 커밋 안 함). 승현이 할 일: Settings > Pages > Source를 GitHub Actions로, Secrets에 DATA_GO_KR_KEY·DART_API_KEY.
+- 다른 세션도 이 저장소에 푸시한다. 푸시 전에 fetch·rebase.
 
 ## 직접 확인하지 못한 것
+- tools/market.py는 키가 없어 실제 API로 돌려 보지 못했다(공공데이터포털 응답 필드 이름 srtnCd·clpr 등은 문서 기준).
+- 종목별 프로그램 매매 자료를 받을 공개 API가 있는지
 - 스케일2 CSV의 실제 열 이름
 - DART 오픈API 브라우저 호출 가능 여부(키 필요)
 - 보스 배경 사건의 날짜·수치(3단계에서 확인)
