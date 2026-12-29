@@ -16,7 +16,7 @@ test('후보: 점수 순, 근거·반대·빠진 자료, 검증 전', () => {
   assert.equal(s.sample, true); assert.ok(s.list.length >= 8);
   for (let i = 1; i < s.list.length; i++) assert.ok(s.list[i - 1].score >= s.list[i].score);
   for (const c of s.list) { assert.ok(c.score >= 0 && c.score <= 100); assert.equal(c.verified, false); assert.ok(Array.isArray(c.pro) && Array.isArray(c.con) && Array.isArray(c.miss)); }
-  assert.ok(s.list.find((c) => c.code === 'X0002').miss.some((m) => m.includes('PER')));
+  const bio = s.list.find((c) => c.code === 'X0002'); assert.ok(bio.con.some((m) => m.includes('적자'))); assert.ok(!bio.miss.some((m) => m.includes('PER')));
 });
 test('계획: 손실 한도와 비중 한도를 넘지 않는다', () => {
   const R = A.suggestRules({ capital: 20_000_000, maxLoss: 3_000_000 }), s = A.screen(M, R);
@@ -32,4 +32,30 @@ test('체결 비교와 이슈 카드', () => {
   assert.ok(A.compare(p, { side: 'buy', price: 10300, qty: 120 }).length === 2);
   assert.ok(A.compare(p, { side: 'sell', price: 9100, qty: 100 })[0].includes('손절'));
   const is = A.issues(M, ['X0002', 'X0009']); assert.ok(is.some((x) => x.t.includes('유상증자')));
+});
+
+test('감당 손실이 작으면 연속 손절 횟수를 사실대로 말한다', () => {
+  const a = A.suggestRules({ capital: 10_000_000, maxLoss: 100_000 }); assert.equal(a.riskPct, 0.1); assert.equal(a.streak, 10); assert.ok(a.why[0].includes('열 번'));
+  const b = A.suggestRules({ capital: 10_000_000, maxLoss: 50_000 }); assert.equal(b.riskPct, 0.1); assert.equal(b.streak, 5); assert.ok(b.why[0].includes('5번') && !b.why[0].includes('열 번'));
+});
+test('재무 자료가 빈 실제 형식: 0점이 아니라 빼고 확인 못 함으로', () => {
+  const R = { ...M, sample: false, discKnown: true, haltKnown: true, stocks: M.stocks.map((x) => ({ ...x, eps: null, bps: null, roe: null, debt: null, div: null, sector: null })) };
+  const rules = A.suggestRules({ capital: 20_000_000, maxLoss: 3_000_000 }, R); assert.equal(rules.sectorKnown, false); assert.ok(rules.why[1].includes('업종 자료가 없어'));
+  const s = A.screen(R, rules); assert.ok(s.list.length >= 8);
+  for (const c of s.list) {
+    assert.equal(c.parts.가치, null); assert.equal(c.parts.수익성, null); assert.ok(c.na.includes('가치') && c.na.includes('수익성')); assert.ok(c.max < 100 && c.thin);
+    assert.ok(c.score >= 0 && c.score <= 100); assert.ok(c.miss.some((m) => m.includes('자료 없음'))); assert.ok(!c.con.some((m) => m.includes('적자')));
+  }
+  assert.ok(s.list[0].score >= 50, '자료가 빠져도 좋은 추세 종목이 0점 근처로 떨어지지 않는다');
+  const cv = A.coverage(R); for (const k of ['PER·PBR', 'ROE', '부채비율', '배당수익률', '업종']) { assert.ok(cv.unchecked.includes(k), k); assert.ok(!cv.checked.includes(k)); }
+  const cs = A.coverage(M); assert.ok(cs.checked.includes('PER·PBR') && cs.checked.includes('업종'));
+});
+test('재무 원자료(순이익·자본·부채)로 PER·PBR·ROE·부채비율을 계산하고 적자와 거래정지를 가린다', () => {
+  const base = M.stocks[0], last = base.px.at(-1)[4];
+  const one = { ...base, eps: null, bps: null, roe: null, debt: null, shares: 1_000_000, ni: last * 1_000_000 / 10, equity: last * 1_000_000 / 2, liab: last * 1_000_000 / 4 };
+  const f = A.features(one, M.asof); assert.ok(Math.abs(f.per - 10) < 1e-6); assert.ok(Math.abs(f.pbr - 2) < 1e-6); assert.equal(f.roe, 20); assert.equal(f.debt, 50); assert.equal(f.loss, false);
+  assert.equal(A.features({ ...one, ni: -5 }, M.asof).loss, true); assert.equal(A.features({ ...one, ni: null }, M.asof).loss, null);
+  const halted = { ...base, px: [...base.px.slice(0, -1), [...base.px.at(-1).slice(0, 5), 0]] };
+  const s = A.screen({ ...M, stocks: [halted] }, A.suggestRules({ capital: 1e7, maxLoss: 1e6 })); assert.equal(s.list.length, 0);
+  assert.ok(A.issues({ ...M, stocks: [halted] }, [base.code]).some((x) => x.t.includes('거래정지')));
 });

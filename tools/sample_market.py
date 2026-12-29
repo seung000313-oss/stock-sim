@@ -42,6 +42,6 @@ for i, (name, mkt, sec, p0, mu, sig, eps, bps, roe, debt, div, disc) in enumerat
         px.append([day.isoformat(), rnd(o), rnd(h), rnd(l), rnd(c), v]); p = c
     stocks.append({ 'code': f'X{i + 1:04d}', 'name': name, 'market': mkt, 'sector': sec, 'shares': int(3e11 / p0 * (0.5 + r.random())), 'eps': eps, 'bps': bps, 'roe': roe, 'debt': debt, 'div': div, 'halt': False,
         'px': px, 'disc': [{ 'date': days[len(days) + off].isoformat(), 'title': t, 'tone': tone, 'url': None } for off, t, tone in disc] })
-out = { 'asof': END.isoformat(), 'sample': True, 'source': '지어낸 예시 자료(실제 종목 아님)', 'stocks': stocks }
+out = { 'asof': END.isoformat(), 'sample': True, 'discKnown': True, 'haltKnown': True, 'source': '지어낸 예시 자료(실제 종목 아님)', 'stocks': stocks }
 json.dump(out, open(f'{root}/data/market/sample.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 print('sample', len(stocks), 'stocks', len(days), 'days')

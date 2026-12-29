@@ -48,7 +48,7 @@ jobs:
         env:
           DART_API_KEY: ${{ secrets.DART_API_KEY }}
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
-          PX_STORE: .cache/px.json
+          CACHE_DIR: .cache
         run: python3 -I tools/market.py _site
       - uses: actions/upload-pages-artifact@v3
         with:

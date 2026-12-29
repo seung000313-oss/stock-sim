@@ -10,23 +10,31 @@ export function tick(p) { for (const [lim, t] of [[2000, 1], [5000, 5], [20000, 
 const down = (p) => Math.floor(p / tick(p)) * tick(p), near = (p) => Math.round(p / tick(p)) * tick(p);
 
 // 점검하는 변수와 점검하지 못하는 변수. 화면에 둘 다 보인다
-export const CHECKED = ['추세(20일·60일 이동평균)', '변동성(20일 표준편차, 14일 평균 진폭)', '거래대금(유동성)', 'PER·PBR', 'ROE', '부채비율', '배당수익률', '최근 공시의 성격(증자·전환사채·자사주·계약·실적)', '52주 고가 대비 위치', 'AI·알고리즘 매매 쏠림 추정치(대리 지표)'];
 export const UNCHECKED = ['뉴스와 소문', '업황 전망과 경쟁사', '경영진과 지배구조', '외국인·기관 수급', '공매도 잔고', '장중 호가와 체결 강도', '환율·금리 민감도', '해외 시장과 시간외 거래', '실적 발표 일정', '세금·수수료 외 개인 사정'];
 
 // 1. 규칙 제안. capital: 총 투자금(원), maxLoss: 감당할 수 있는 최대 손실(원)
-export function suggestRules({ capital, maxLoss }) {
+export function suggestRules({ capital, maxLoss }, market = null) {
   if (!(capital > 0) || !(maxLoss > 0)) return null;
-  const tol = clamp(maxLoss / capital, 0.01, 1), riskPct = +clamp(tol / 10 * 100, 0.25, 2).toFixed(2); // 손절이 열 번 이어져도 감당 손실 안에 든다
-  const maxWeight = tol < 0.1 ? 15 : capital < 10_000_000 ? 25 : 20, maxPositions = Math.ceil(100 / maxWeight) + 1;
+  const tol = Math.min(1, maxLoss / capital), riskPct = +Math.max(0.1, Math.min(2, tol * 10)).toFixed(2), per = capital * riskPct / 100, streak = Math.floor(maxLoss / per + 1e-9); // 손절이 몇 번 이어지면 감당 손실에 닿는지
+  const maxWeight = tol < 0.1 ? 15 : capital < 10_000_000 ? 25 : 20, maxPositions = Math.ceil(100 / maxWeight) + 1, sectorKnown = !market || (market.stocks ?? []).some((x) => x.sector);
   return {
-    riskPct, maxWeight, maxSector: Math.min(40, maxWeight * 2), maxPositions, atrMult: 2, stopMin: 4, stopMax: 15, holdDays: 60, review: 20, verified: false,
+    riskPct, streak, maxWeight, maxSector: Math.min(40, maxWeight * 2), sectorKnown, maxPositions, atrMult: 2, stopMin: 4, stopMax: 15, holdDays: 60, review: 20, verified: false,
     why: [
-      `한 번 손절할 때 잃는 돈을 총 투자금의 ${riskPct}%(${won(capital * riskPct / 100)}원)로 둡니다. 연속으로 열 번 손절해도 감당할 수 있다고 한 ${won(maxLoss)}원 안에 듭니다.`,
-      `종목당 비중은 ${maxWeight}%까지, 업종당 ${Math.min(40, maxWeight * 2)}%까지. 한 종목이 하한가 근처까지 빠져도 계좌 전체가 크게 흔들리지 않게 합니다.`,
+      streak >= 10 ? `한 번 손절할 때 잃는 돈을 총 투자금의 ${riskPct}%(${won(per)}원)로 둡니다. 연속으로 열 번 손절해도 감당할 수 있다고 한 ${won(maxLoss)}원 안에 듭니다.` : `한 번 손절할 때 잃는 돈을 이 계산의 최소값인 총 투자금의 ${riskPct}%(${won(per)}원)로 둡니다. 감당할 수 있다고 한 ${won(maxLoss)}원이 작아서 연속 ${streak}번 손절하면 닿아요. 감당 손실을 다시 정하거나 투자금을 줄이는 편이 안전해요.`,
+      sectorKnown ? `종목당 비중은 ${maxWeight}%까지, 업종당 ${Math.min(40, maxWeight * 2)}%까지. 한 종목이 크게 빠져도 계좌 전체가 크게 흔들리지 않게 합니다.` : `종목당 비중은 ${maxWeight}%까지. 업종 자료가 없어 업종당 비중은 지금 점검하지 못해요.`,
       `손절가는 종목마다 14일 평균 진폭의 2배 아래로 잡되, 매수가의 4~15% 사이로 묶습니다. 조용한 종목은 좁게, 출렁이는 종목은 넓게 잡고 수량을 줄입니다.`,
       '보유 기간은 최대 60거래일, 20거래일마다 처음 근거가 아직 맞는지 다시 봅니다.',
     ],
   };
+}
+
+// 실제로 받은 자료에 따라 점검한 변수와 못 한 변수를 나눈다
+export function coverage(market) {
+  const S = market.stocks ?? [], has = (f) => S.some(f), out = { checked: ['추세(20일·60일 이동평균)', '변동성(20일 표준편차, 14일 평균 진폭)', '거래대금(유동성)', '52주(자료 기간) 고가 대비 위치', 'AI·알고리즘 매매 쏠림 추정치(대리 지표)'], unchecked: [...UNCHECKED] };
+  const add = (ok, t) => (ok ? out.checked : out.unchecked).push(t);
+  add(has((x) => x.eps != null || x.ni != null || x.bps != null || x.equity != null), 'PER·PBR'); add(has((x) => x.roe != null || (x.ni != null && x.equity)), 'ROE'); add(has((x) => x.debt != null || (x.liab != null && x.equity)), '부채비율');
+  add(has((x) => x.div != null), '배당수익률'); add(has((x) => x.sector), '업종'); add(has((x) => (x.disc ?? []).length), '최근 공시의 성격(증자·전환사채·자사주·계약·실적)'); add(market.haltKnown !== false, '거래정지·관리종목');
+  return out;
 }
 
 // 2. 종목 지표
@@ -36,9 +44,12 @@ export function features(s, asof) {
   const ma = (k) => avg(c.slice(-k)), ret = (k) => last / c[n - 1 - k] - 1, rets = c.slice(1).map((x, i) => x / c[i] - 1);
   const tr = px.slice(-15).map((r, i, a) => (i ? Math.max(r[2] - r[3], Math.abs(r[2] - a[i - 1][4]), Math.abs(r[3] - a[i - 1][4])) : r[2] - r[3])).slice(1);
   const val20 = avg(px.slice(-20).map((r) => r[4] * r[5])), vol20 = sd(rets.slice(-20)), atr = avg(tr), hi = Math.max(...px.slice(-250).map((r) => r[2]));
-  const per = s.eps > 0 ? last / s.eps : null, pbr = s.bps > 0 ? last / s.bps : null;
+  const cap = s.shares > 0 ? last * s.shares : null, ni = s.ni ?? null, eq = s.equity ?? null;
+  const loss = s.eps != null ? s.eps <= 0 : ni != null ? ni <= 0 : null; // null이면 자료 없음
+  const per = s.eps > 0 ? last / s.eps : ni > 0 && cap ? cap / ni : null, pbr = s.bps > 0 ? last / s.bps : eq > 0 && cap ? cap / eq : null;
+  const roe = s.roe ?? (ni != null && eq > 0 ? +(ni / eq * 100).toFixed(1) : null), debt = s.debt ?? (s.liab != null && eq > 0 ? Math.round(s.liab / eq * 100) : null);
   const recent = (s.disc ?? []).filter((d) => days(d.date, asof) <= 20), spike = v[n - 1] / avg(v.slice(-21, -1));
-  return { code: s.code, name: s.name, market: s.market, sector: s.sector, last, ma20: ma(20), ma60: ma(60), r20: ret(20), r60: ret(60), vol20, atr, atrPct: atr / last, val20, hiGap: last / hi - 1, per, pbr, roe: s.roe ?? null, debt: s.debt ?? null, div: s.div ?? null, recent, spike, ai: aiProxy(s, asof), halt: !!s.halt, date: px[n - 1][0] };
+  return { code: s.code, name: s.name, market: s.market, sector: s.sector, last, ma20: ma(20), ma60: ma(60), r20: ret(20), r60: ret(60), vol20, atr, atrPct: atr / last, val20, hiGap: last / hi - 1, per, pbr, loss, roe, debt, div: s.div ?? null, fin: s.fin ?? null, recent, spike, ai: aiProxy(s, asof), halt: !!s.halt || v[n - 1] === 0, warn: !!s.warn, date: px[n - 1][0] };
 }
 const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 
@@ -60,17 +71,20 @@ export function screen(market, rules) {
   const asof = market.asof, out = [];
   for (const s of market.stocks ?? []) {
     const f = features(s, asof), pro = [], con = [], miss = []; if (f.short) continue;
-    if (f.halt) continue; if (f.val20 < 1e9) continue; // 거래대금 하루 10억 원 미만은 사고팔기 어렵다
+    if (f.halt || f.warn) continue; if (f.val20 < 1e9) continue; // 거래정지(마지막 날 거래량 0 포함)와 관리종목은 후보에서 뺀다 // 거래대금 하루 10억 원 미만은 사고팔기 어렵다
     let tr = 0; if (f.last > f.ma60) { tr += 10; pro.push('가격이 60일 평균 위'); } else con.push('가격이 60일 평균 아래'); if (f.ma20 > f.ma60) { tr += 10; pro.push('20일 평균이 60일 평균 위'); } if (f.r60 > 0 && f.r60 < 0.6) tr += 5; else if (f.r60 >= 0.6) con.push(`60일 동안 ${(f.r60 * 100).toFixed(0)}% 올라 과열 가능성`);
-    let va = 0; if (f.per === null) { miss.push('흑자가 아니라 PER 없음'); } else if (f.per < 8) { va += 12; pro.push(`PER ${f.per.toFixed(1)}배로 낮음`); } else if (f.per < 15) va += 8; else if (f.per > 30) con.push(`PER ${f.per.toFixed(1)}배로 높음`);
-    if (f.pbr === null) miss.push('PBR 없음'); else if (f.pbr < 1) { va += 8; pro.push(`PBR ${f.pbr.toFixed(2)}배`); } else if (f.pbr < 2) va += 4;
-    let pf = 0; if (f.roe === null) miss.push('ROE 없음'); else if (f.roe >= 12) { pf += 20; pro.push(`ROE ${f.roe}%`); } else if (f.roe >= 8) pf += 12; else if (f.roe < 0) con.push(`ROE ${f.roe}%(적자)`); else pf += 5;
-    let st = 0; if (f.vol20 < 0.015) st += 8; else if (f.vol20 < 0.025) st += 5; else con.push(`하루 변동이 커요(표준편차 ${(f.vol20 * 100).toFixed(1)}%)`); if (f.debt === null) miss.push('부채비율 없음'); else if (f.debt < 100) st += 7; else if (f.debt > 200) con.push(`부채비율 ${f.debt}%`); else st += 3;
-    let ds = 5; for (const d of f.recent) { if (d.tone > 0) { ds += 3; pro.push(`공시: ${d.title}(${d.date})`); } else if (d.tone < 0) { ds -= 5; con.push(`공시: ${d.title}(${d.date})`); } } ds = clamp(ds, 0, 10);
+    const na = []; let va = 0, vaMax = 20;
+    if (f.loss === true) { con.push(f.roe != null ? `적자(ROE ${f.roe}%)` : '최근 연간 적자'); } else if (f.per === null) { miss.push('PER 계산에 필요한 이익 자료 없음'); vaMax -= 12; } else if (f.per < 8) { va += 12; pro.push(`PER ${f.per.toFixed(1)}배로 낮음`); } else if (f.per < 15) va += 8; else if (f.per > 30) con.push(`PER ${f.per.toFixed(1)}배로 높음`);
+    if (f.pbr === null) { miss.push('PBR 계산에 필요한 자본 자료 없음'); vaMax -= 8; } else if (f.pbr < 1) { va += 8; pro.push(`PBR ${f.pbr.toFixed(2)}배`); } else if (f.pbr < 2) va += 4;
+    let pf = 0, pfMax = 20; if (f.roe === null) { miss.push('ROE 자료 없음'); pfMax = 0; } else if (f.roe >= 12) { pf += 20; pro.push(`ROE ${f.roe}%`); } else if (f.roe >= 8) pf += 12; else if (f.roe < 0) { if (f.loss !== true) con.push(`ROE ${f.roe}%(적자)`); } else pf += 5;
+    let st = 0, stMax = 15; if (f.vol20 < 0.015) st += 8; else if (f.vol20 < 0.025) st += 5; else con.push(`하루 변동이 커요(표준편차 ${(f.vol20 * 100).toFixed(1)}%)`); if (f.debt === null) { miss.push('부채비율 자료 없음'); stMax -= 7; } else if (f.debt < 100) st += 7; else if (f.debt > 200) con.push(`부채비율 ${f.debt}%`); else st += 3;
+    let ds = 5, dsMax = 10; const dk = market.discKnown !== false; if (!dk) { dsMax = 0; ds = 0; miss.push('공시 자료 없음'); } for (const d of f.recent) { if (d.tone > 0) { ds += 3; pro.push(`공시: ${d.title}(${d.date})`); } else if (d.tone < 0) { ds -= 5; con.push(`공시: ${d.title}(${d.date})`); } } ds = clamp(ds, 0, dsMax);
     const lq = f.val20 > 2e10 ? 10 : f.val20 > 5e9 ? 7 : 4;
+    if (!vaMax) na.push('가치'); if (!pfMax) na.push('수익성'); if (!dsMax) na.push('공시');
     const aiCut = f.ai ? f.ai.level * 2.5 : 0; if (f.ai?.level) con.push(`AI·자동 매매 쏠림 추정 ${f.ai.level}단계(거래량 ${f.ai.burst}배${f.ai.speed !== null ? `, 공시 당일 반영 ${Math.round(f.ai.speed * 100)}%` : ''}). 늦게 따라 사면 불리할 수 있어요`);
-    const score = Math.round(clamp(tr + va + pf + st + ds + lq - aiCut, 0, 100));
-    out.push({ ...f, score, parts: { 추세: tr, 가치: va, 수익성: pf, 안정: st, 공시: ds, 유동성: lq, 'AI 쏠림': -aiCut }, pro, con, miss, verified: false });
+    const max = 25 + vaMax + pfMax + stMax + dsMax + 10, raw = tr + va + pf + st + ds + lq;
+    const score = Math.round(clamp(raw / max * 100 - aiCut, 0, 100)); // 확인하지 못한 항목은 만점에서 빼고 100점으로 다시 맞춘다
+    out.push({ ...f, score, max, na, parts: { 추세: tr, 가치: vaMax ? va : null, 수익성: pfMax ? pf : null, 안정: st, 공시: dsMax ? ds : null, 유동성: lq, 'AI 쏠림': -aiCut }, pro, con, miss, verified: false, thin: max < 70 });
   }
   const crowd = out.filter((x) => x.score >= 60).length / Math.max(1, out.length); // 같은 조건에 걸린 종목이 많으면 신호가 흔하다는 뜻
   return { asof, sample: !!market.sample, source: market.source ?? '', crowd: +crowd.toFixed(2), list: out.sort((a, b) => b.score - a.score) };
@@ -109,6 +123,8 @@ export function issues(market, codes) {
   for (const s of market.stocks ?? []) {
     if (!codes.includes(s.code)) continue; const f = features(s, asof); if (f.short) continue;
     for (const d of s.disc ?? []) if (days(d.date, asof) <= 30) out.push({ code: s.code, name: s.name, date: d.date, kind: 'disc', tone: d.tone, t: d.title, url: d.url });
+    if (f.halt) out.push({ code: s.code, name: s.name, date: f.date, kind: 'price', tone: -1, t: '마지막 거래일 거래량 0, 거래정지일 수 있어요' });
+    if (f.warn) out.push({ code: s.code, name: s.name, date: f.date, kind: 'disc', tone: -1, t: '관리종목 지정 공시가 있어요' });
     if (f.spike > 3) out.push({ code: s.code, name: s.name, date: f.date, kind: 'price', tone: 0, t: `거래량이 20일 평균의 ${f.spike.toFixed(1)}배` });
     if (f.hiGap > -0.02) out.push({ code: s.code, name: s.name, date: f.date, kind: 'price', tone: 0, t: '52주(자료 기간) 최고가 근처' });
     const prev = s.px.at(-2)[4], ch = f.last / prev - 1; if (Math.abs(ch) >= 0.08) out.push({ code: s.code, name: s.name, date: f.date, kind: 'price', tone: ch > 0 ? 1 : -1, t: `하루 ${(ch * 100).toFixed(1)}% ${ch > 0 ? '상승' : '하락'}` });
