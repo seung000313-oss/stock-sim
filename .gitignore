@@ -1,0 +1,4 @@
+art/inbox/
+.shots/
+node_modules/
+*.csv

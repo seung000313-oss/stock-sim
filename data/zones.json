@@ -1,0 +1,29 @@
+[
+{"id":"mkt","name":"시장의 기초","concepts":[
+ {"id":"mkt.asset","name":"금융상품의 종류"},{"id":"mkt.stock","name":"주식의 기본"},{"id":"mkt.hours","name":"거래 시간"},
+ {"id":"mkt.list","name":"시장 구분과 상장"},{"id":"mkt.order","name":"주문의 종류"},{"id":"mkt.tick","name":"호가와 체결"},
+ {"id":"mkt.limit","name":"가격 제한과 안정장치"},{"id":"mkt.fee","name":"수수료와 세금"},{"id":"mkt.settle","name":"결제와 신용"},
+ {"id":"mkt.index","name":"주가지수"},{"id":"mkt.chart","name":"차트 기초"},{"id":"mkt.rumor","name":"소문과 공시"}]},
+{"id":"fs","name":"재무제표","concepts":[
+ {"id":"fs.is","name":"손익계산서"},{"id":"fs.bs","name":"재무상태표"},{"id":"fs.cash","name":"현금흐름표"},
+ {"id":"fs.profit","name":"매출과 이익의 단계"},{"id":"fs.debt","name":"부채와 자본"},{"id":"fs.audit","name":"감사의견과 주석"},
+ {"id":"fs.wc","name":"매출채권과 재고"},{"id":"fs.ratio","name":"안정성 비율"}]},
+{"id":"val","name":"가치평가","concepts":[
+ {"id":"val.per","name":"EPS와 PER"},{"id":"val.pbr","name":"BPS와 PBR"},{"id":"val.roe","name":"ROE"},
+ {"id":"val.div","name":"배당수익률과 배당성향"},{"id":"val.ev","name":"EV/EBITDA"},{"id":"val.growth","name":"성장률과 할인"},
+ {"id":"val.trap","name":"싼 주식의 함정"}]},
+{"id":"macro","name":"거시경제","concepts":[
+ {"id":"macro.rate","name":"기준금리"},{"id":"macro.bond","name":"채권 가격과 금리"},{"id":"macro.fx","name":"환율"},
+ {"id":"macro.cpi","name":"물가"},{"id":"macro.cycle","name":"경기 순환과 업종"},{"id":"macro.policy","name":"통화·재정 정책"},
+ {"id":"macro.data","name":"경제지표"}]},
+{"id":"disc","name":"공시","concepts":[
+ {"id":"disc.earn","name":"실적 공시"},{"id":"disc.rights","name":"유상증자"},{"id":"disc.bonus","name":"무상증자와 액면분할"},
+ {"id":"disc.cb","name":"전환사채와 희석"},{"id":"disc.buyback","name":"자사주"},{"id":"disc.owner","name":"최대주주와 지분 공시"},
+ {"id":"disc.halt","name":"거래정지와 관리종목"},{"id":"disc.read","name":"공시 읽는 법"}]},
+{"id":"port","name":"포트폴리오","concepts":[
+ {"id":"port.div","name":"분산과 상관"},{"id":"port.size","name":"비중과 포지션 크기"},{"id":"port.rebal","name":"리밸런싱"},
+ {"id":"port.stop","name":"손절과 익절 규칙"},{"id":"port.tax","name":"계좌와 세금"},{"id":"port.risk","name":"위험 지표"}]},
+{"id":"bias","name":"행동 편향","concepts":[
+ {"id":"bias.loss","name":"손실 회피"},{"id":"bias.confirm","name":"확증 편향"},{"id":"bias.herd","name":"군중 심리"},
+ {"id":"bias.anchor","name":"기준점 효과"},{"id":"bias.over","name":"과잉 확신"}]}
+]

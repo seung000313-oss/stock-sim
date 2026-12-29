@@ -1,0 +1,451 @@
+[
+{
+"id": 1,
+"name": "개장 첫날",
+"form": "쉬운 선다형",
+"games": [
+"climb",
+"crane",
+"gauge",
+"belt",
+"wire",
+"letters",
+"flash",
+"recall",
+"patrol",
+"fire"
+],
+"boss": [
+"climb",
+"crane",
+"recall",
+"flash"
+],
+"q": 3,
+"subs": [
+{
+"id": "1-1",
+"name": "금융상품 지도",
+"c": [
+"mkt.asset",
+"mkt.stock"
+],
+"team": 1
+},
+{
+"id": "1-2",
+"name": "거래 시간표",
+"c": [
+"mkt.hours",
+"mkt.list"
+],
+"team": 1
+},
+{
+"id": "1-3",
+"name": "주문 창구",
+"c": [
+"mkt.order",
+"mkt.tick"
+],
+"team": 1
+},
+{
+"id": "1-4",
+"name": "가격 제한 장치",
+"c": [
+"mkt.limit"
+],
+"team": 1,
+"mate": "chaewon"
+},
+{
+"id": "1-5",
+"name": "비용과 결제",
+"c": [
+"mkt.fee",
+"mkt.settle"
+],
+"team": 1
+},
+{
+"id": "1-6",
+"name": "지수와 차트",
+"c": [
+"mkt.index",
+"mkt.chart",
+"mkt.rumor"
+],
+"team": 1
+}
+]
+},
+{
+"id": 2,
+"name": "장부 읽는 밤",
+"form": "헷갈리는 선다형, 표 읽기",
+"games": [
+"permit",
+"safe",
+"pipe",
+"wire",
+"recall",
+"letters",
+"belt",
+"patrol",
+"gauge"
+],
+"boss": [
+"report",
+"safe"
+],
+"q": 3,
+"subs": [
+{
+"id": "2-1",
+"name": "손익계산서",
+"c": [
+"fs.is",
+"fs.profit"
+],
+"team": 1
+},
+{
+"id": "2-2",
+"name": "재무상태표",
+"c": [
+"fs.bs",
+"fs.debt"
+],
+"team": 1
+},
+{
+"id": "2-3",
+"name": "현금흐름표",
+"c": [
+"fs.cash"
+],
+"team": 1
+},
+{
+"id": "2-4",
+"name": "감사보고서",
+"c": [
+"fs.audit"
+],
+"team": 2,
+"mate": "jian"
+},
+{
+"id": "2-5",
+"name": "채권과 재고",
+"c": [
+"fs.wc"
+],
+"team": 2
+},
+{
+"id": "2-6",
+"name": "안정성 점검",
+"c": [
+"fs.ratio",
+"fs.debt"
+],
+"team": 2
+}
+]
+},
+{
+"id": 3,
+"name": "값을 매기는 방",
+"form": "계산형",
+"games": [
+"gauge",
+"crane",
+"climb",
+"safe",
+"pipe",
+"permit",
+"wire",
+"belt"
+],
+"boss": [
+"gauge",
+"safe",
+"report"
+],
+"q": 3,
+"subs": [
+{
+"id": "3-1",
+"name": "이익과 주가",
+"c": [
+"val.per"
+],
+"team": 1
+},
+{
+"id": "3-2",
+"name": "자산과 주가",
+"c": [
+"val.pbr"
+],
+"team": 1
+},
+{
+"id": "3-3",
+"name": "자본의 효율",
+"c": [
+"val.roe"
+],
+"team": 1
+},
+{
+"id": "3-4",
+"name": "배당 창고",
+"c": [
+"val.div"
+],
+"team": 2,
+"mate": "serin"
+},
+{
+"id": "3-5",
+"name": "기업 전체의 값",
+"c": [
+"val.ev",
+"val.growth"
+],
+"team": 2
+},
+{
+"id": "3-6",
+"name": "싼 주식의 함정",
+"c": [
+"val.trap"
+],
+"team": 2
+}
+]
+},
+{
+"id": 4,
+"name": "금리의 계절",
+"form": "계산형과 쉬운 서술형",
+"games": [
+"gauge",
+"safe",
+"permit",
+"radio",
+"cipher",
+"cross",
+"report",
+"pipe"
+],
+"boss": [
+"essay"
+],
+"q": 3,
+"subs": [
+{
+"id": "4-1",
+"name": "기준금리",
+"c": [
+"macro.rate",
+"macro.policy"
+],
+"team": 1
+},
+{
+"id": "4-2",
+"name": "채권 시소",
+"c": [
+"macro.bond"
+],
+"team": 1
+},
+{
+"id": "4-3",
+"name": "환율",
+"c": [
+"macro.fx"
+],
+"team": 1
+},
+{
+"id": "4-4",
+"name": "물가와 지표",
+"c": [
+"macro.cpi",
+"macro.data"
+],
+"team": 2,
+"mate": "doyun"
+},
+{
+"id": "4-5",
+"name": "경기 순환",
+"c": [
+"macro.cycle"
+],
+"team": 2
+},
+{
+"id": "4-6",
+"name": "정책의 효과",
+"c": [
+"macro.policy",
+"macro.rate"
+],
+"team": 2
+}
+]
+},
+{
+"id": 5,
+"name": "공시 알림",
+"form": "사례 판단과 서술형",
+"games": [
+"permit",
+"report",
+"safe",
+"patrol",
+"explain",
+"fix",
+"essay"
+],
+"boss": [
+"essay",
+"explain"
+],
+"q": 3,
+"subs": [
+{
+"id": "5-1",
+"name": "실적 공시",
+"c": [
+"disc.earn",
+"disc.read"
+],
+"team": 1
+},
+{
+"id": "5-2",
+"name": "유상증자",
+"c": [
+"disc.rights"
+],
+"team": 1
+},
+{
+"id": "5-3",
+"name": "무상증자와 분할",
+"c": [
+"disc.bonus"
+],
+"team": 1
+},
+{
+"id": "5-4",
+"name": "전환사채",
+"c": [
+"disc.cb"
+],
+"team": 2,
+"mate": "rumi"
+},
+{
+"id": "5-5",
+"name": "자사주와 지분",
+"c": [
+"disc.buyback",
+"disc.owner"
+],
+"team": 2
+},
+{
+"id": "5-6",
+"name": "거래정지",
+"c": [
+"disc.halt"
+],
+"team": 2
+}
+]
+},
+{
+"id": 6,
+"name": "폭풍 속 포트폴리오",
+"form": "어려운 서술형, 종합 사례",
+"games": [
+"essay",
+"explain",
+"fix",
+"report",
+"permit",
+"cross",
+"safe"
+],
+"boss": [
+"essay"
+],
+"q": 3,
+"subs": [
+{
+"id": "6-1",
+"name": "분산 투자",
+"c": [
+"port.div"
+],
+"team": 1
+},
+{
+"id": "6-2",
+"name": "비중 정하기",
+"c": [
+"port.size",
+"port.risk"
+],
+"team": 1
+},
+{
+"id": "6-3",
+"name": "리밸런싱",
+"c": [
+"port.rebal"
+],
+"team": 1
+},
+{
+"id": "6-4",
+"name": "손절 규칙",
+"c": [
+"port.stop"
+],
+"team": 2,
+"mate": "gyeol"
+},
+{
+"id": "6-5",
+"name": "마음의 함정",
+"c": [
+"bias.loss",
+"bias.confirm",
+"bias.herd",
+"bias.anchor",
+"bias.over"
+],
+"team": 2
+},
+{
+"id": "6-6",
+"name": "계좌와 세금",
+"c": [
+"port.tax"
+],
+"team": 2,
+"mate": "sera"
+}
+]
+}
+]
