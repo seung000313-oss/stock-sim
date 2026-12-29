@@ -106,3 +106,11 @@ ul.done summary{display:grid;grid-template-columns:24px 1fr;gap:8px;padding:12px
 @media (max-width:340px){.hud-g{grid-template-columns:32px}.hud-g .ic{display:none}.cs-view canvas{max-height:31dvh}.trip .cs-view canvas{height:50dvh}.trip .cs-panel{gap:12px}.cs-say{grid-template-columns:84px 1fr}.cs-say .fig{height:108px}  .cs-panel{padding:12px;gap:8px}.cs-acts li{padding:4px 8px;font-size:.875rem}}
 @media (min-width:760px) and (min-height:521px){.actor.four{inset:176px 0 150px}.actor.four>div{flex-basis:260px}}
 @keyframes opman-rise{0%{translate:0 62px;opacity:0}78%{translate:0 -2px;opacity:1}100%{translate:0 0;opacity:1}}
+
+/* 학습 게임 마을로 가는 단추: 첫 화면 왼쪽 위 */
+#top .vil{flex:none;min-width:52px;height:48px;padding:0 4px;display:grid;place-items:center;align-content:center;gap:1px;font-size:.75rem;line-height:1.2;font-weight:600;color:inherit;text-decoration:none}#top .vil .ic{width:1.375rem;height:1.375rem}#top .vil:active{background:#d5dae4}
+/* 홈 화면 앱: 상태 표시줄 자리(env 값, 브라우저 탭에서는 0)를 흰 띠로 비워 두고 화면을 그 아래부터 그린다 */
+:root{--sa:env(safe-area-inset-top,0px)}
+body{padding:var(--sa) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+body::before{content:"";position:fixed;left:0;right:0;top:0;height:var(--sa);background:#fff;z-index:1000;pointer-events:none}
+.cover{top:calc(var(--top) + var(--sa))}#toast{top:calc(var(--top) + var(--sa) + 12px)}.cutin{top:calc(var(--top) + var(--sa))}
