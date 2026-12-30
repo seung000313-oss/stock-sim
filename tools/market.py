@@ -22,11 +22,13 @@ def mask(t):  # 오류를 기록할 때 인증키가 찍히지 않게 가린다(
         if k:
             for v in {k, urllib.parse.quote(k, safe=''), urllib.parse.quote_plus(k)}: t = t.replace(v, '<키>')
     return t
+T0 = time.time()
+def log(*a): print(f'[{int(time.time() - T0)}초]', *a, flush=True)  # 진행 상황을 바로 기록한다
 def raw(url, tries=3):
     for k in range(tries):
         try:
             req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (compatible; stock-sim/1.0; +https://github.com/seung000313-oss/stock-sim)', 'Accept': 'application/json, */*'})
-            with urllib.request.urlopen(req, timeout=90) as r: return r.read()
+            with urllib.request.urlopen(req, timeout=40) as r: return r.read()
         except urllib.error.HTTPError as e:
             body = e.read()[:300].decode('utf-8', 'replace')
             if k == tries - 1: raise RuntimeError(mask(f'HTTP {e.code} {body}')) from None
@@ -80,6 +82,7 @@ have = set(store['days']); today = dt.date.today(); d = today - dt.timedelta(day
 while calls < 230:
     if d.weekday() < 5 and d.isoformat() not in have:
         rows = day_prices(d); calls += 1
+        if calls % 10 == 1: log('시세', d.isoformat(), len(rows), '종목')
         if rows:
             ds = d.isoformat(); store['days'].append(ds)
             for r in rows:
@@ -93,7 +96,7 @@ store['days'] = sorted(set(store['days']))[-KEEP:]; cut = store['days'][0]
 for c in list(store['px']):
     rows = sorted({r[0]: r for r in store['px'][c] if r[0] >= cut}.values()); store['px'][c] = rows
     if not rows: store['px'].pop(c); store['meta'].pop(c, None)
-keep('px.json', store)
+keep('px.json', store); log('시세 누적', len(store['days']), '거래일')
 
 def adjusted(rows):  # 비수정주가를 고친다: 하루 변동이 가격제한폭(±30%)을 넘고 상장주식수가 바뀌었으면 분할·병합으로 본다
     out = [list(r) for r in rows]
@@ -126,6 +129,7 @@ if DART:
                 tone = next((v for v, ks in TONE if any(k in t for k in ks)), 0)
                 if tone == 0 and '실적' not in t and '주요사항' not in t: continue
                 rd = x['rcept_dt']; disc.setdefault(c, []).append({'date': f'{rd[:4]}-{rd[4:6]}-{rd[6:]}', 'title': x['report_nm'].strip(), 'tone': tone, 'url': f"https://dart.fss.or.kr/dsaf001/main.do?rcpNo={x['rcept_no']}"})
+            if page % 20 == 1: log('공시', kind or '전체', page, '/', j.get('total_page'))
             if page >= int(j.get('total_page') or 1): break
             page += 1
     for c in disc: disc[c].sort(key=lambda x: x['date'], reverse=True)
@@ -158,17 +162,17 @@ if DART:
             fin[s] = {**g[pick], 'basis': f"{year} 사업보고서 {'연결' if pick == 'CFS' else '별도'}"}
         for cc in want[i:i + 100]: fin.setdefault(back[cc], {})  # 자료가 없는 회사도 다시 묻지 않게 빈칸으로 둔다
         time.sleep(0.2)
-    keep(f'fin-{year}.json', fin)
+    keep(f'fin-{year}.json', fin); log('재무', sum(1 for v in fin.values() if v.get('equity')), '회사')
     # 업종: 회사 개황의 표준산업분류 앞 두 자리. 한 번 받은 것은 90일 동안 다시 묻지 않는다
     sector = load('sector.json', {}); n = 0
     for c in store['px']:
-        if c in codes and (c not in sector or sector[c].get('at', '') < (today - dt.timedelta(days=90)).isoformat()) and n < 1500:
+        if c in codes and (c not in sector or sector[c].get('at', '') < (today - dt.timedelta(days=90)).isoformat()) and n < 400:  # 한 번에 400곳씩만 묻고 나머지는 다음 실행에서 채운다
             try:
                 j = dart('company.json', corp_code=codes[c]); k = (j.get('induty_code') or '')[:2]
                 sector[c] = {'s': KSIC.get(k, f'산업분류 {k}') if k else None, 'at': today.isoformat()}
             except Exception: pass
             n += 1; time.sleep(0.1)
-    keep('sector.json', sector)
+    keep('sector.json', sector); log('업종', sum(1 for v in sector.values() if v.get('s')), '종목')
 
 # 3. 내보내기
 def stock(c, n):
