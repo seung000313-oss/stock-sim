@@ -30,10 +30,15 @@ export function suggestRules({ capital, maxLoss }, market = null) {
 
 // 실제로 받은 자료에 따라 점검한 변수와 못 한 변수를 나눈다
 export function coverage(market) {
-  const S = market.stocks ?? [], has = (f) => S.some(f), out = { checked: ['추세(20일·60일 이동평균)', '변동성(20일 표준편차, 14일 평균 진폭)', '거래대금(유동성)', '52주(자료 기간) 고가 대비 위치', 'AI·알고리즘 매매 쏠림 추정치(대리 지표)'], unchecked: [...UNCHECKED] };
-  const add = (ok, t) => (ok ? out.checked : out.unchecked).push(t);
+  const S = market.stocks ?? [], cnt = (f) => S.filter(f).length, out = { checked: ['추세(20일·60일 이동평균)', '변동성(20일 표준편차, 14일 평균 진폭)', '거래대금(유동성)', '52주(자료 기간) 고가 대비 위치', 'AI·알고리즘 매매 쏠림 추정치(대리 지표)'], unchecked: [...UNCHECKED] };
+  const add = (n, t) => { // n: 자료가 있는 종목 수. 일부만 있으면 몇 곳인지 함께 적는다
+    if (typeof n === 'boolean') return (n ? out.checked : out.unchecked).push(t);
+    if (!n) return out.unchecked.push(t);
+    out.checked.push(n < S.length * 0.9 ? `${t} (${S.length}종목 중 ${n}종목만, 나머지는 다음 수집에서 채움)` : t);
+  };
+  const has = cnt;
   add(has((x) => x.eps != null || x.ni != null || x.bps != null || x.equity != null), 'PER·PBR'); add(has((x) => x.roe != null || (x.ni != null && x.equity)), 'ROE'); add(has((x) => x.debt != null || (x.liab != null && x.equity)), '부채비율');
-  add(has((x) => x.div != null), '배당수익률'); add(has((x) => x.sector), '업종'); add(has((x) => (x.disc ?? []).length), '최근 공시의 성격(증자·전환사채·자사주·계약·실적)'); add(market.haltKnown !== false, '거래정지·관리종목');
+  add(has((x) => x.div != null), '배당수익률'); add(has((x) => x.sector), '업종'); add(has((x) => (x.disc ?? []).length) > 0, '최근 공시의 성격(증자·전환사채·자사주·계약·실적)'); add(market.haltKnown !== false, '거래정지·관리종목');
   return out;
 }
 

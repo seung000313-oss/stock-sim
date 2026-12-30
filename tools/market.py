@@ -132,12 +132,16 @@ KSIC = {'10': '식료품', '11': '음료', '13': '섬유', '14': '의복', '17':
 def dart(path, **q): return get(f'https://opendart.fss.or.kr/api/{path}?' + urllib.parse.urlencode({'crtfc_key': DART, **q}))
 if DART:
     end = today
+    WARN_OK = True
     for kind, days in (('', 30), ('I', 89)):  # 전체 공시 30일, 거래소 공시(관리종목 지정·해제) 89일. 회사를 정하지 않으면 3개월까지만 검색된다
         page = 1
         while page < 400:
             q = {'bgn_de': (end - dt.timedelta(days=days)).strftime('%Y%m%d'), 'end_de': end.strftime('%Y%m%d'), 'page_count': 100, 'page_no': page, **({'pblntf_ty': kind} if kind else {})}
             j = dart('list.json', **q)
-            if j.get('status') not in (None, '000'): log('공시 검색', kind or '전체', j.get('status'), j.get('message')); break
+            if j.get('status') not in (None, '000', '013'):  # 013은 결과 없음
+                log('공시 검색', kind or '전체', j.get('status'), j.get('message'))
+                if kind == 'I': WARN_OK = False
+                break
             for x in sorted(j.get('list', []), key=lambda x: x['rcept_dt']):
                 c = x.get('stock_code'); t = x.get('report_nm', '').replace(' ', '')
                 if not c or c not in store['px']: continue
@@ -160,8 +164,10 @@ if DART:
         keep('corp.json', codes); keep('corp_at.json', {'d': today.isoformat()})
     # 최근 사업보고서의 주요 계정(순이익, 자본총계, 부채총계). 연결 재무제표가 있으면 연결, 없으면 별도
     year = today.year - 1 if today.month >= 4 else today.year - 2
-    fin = load(f'fin2-{year}.json', {})  # 연결(c)과 별도(o)를 함께 남긴다. 지주회사는 연결 이익에 자회사 몫이 섞여 PER이 지나치게 낮아 보인다
-    want = [codes[c] for c in store['px'] if c in codes and c not in fin]
+    fin = load(f'fin2-{year}.json', {})
+    for c_, v in load(f'fin-{year}.json', {}).items():  # 예전 형식(연결 또는 별도 하나)은 새로 받기 전까지 그대로 쓴다
+        if c_ not in fin and v.get('equity'): fin[c_] = {('c' if '연결' in (v.get('basis') or '') else 'o'): {k: v.get(k) for k in ('ni', 'equity', 'liab')}, 'year': year, 'old': 1}  # 연결(c)과 별도(o)를 함께 남긴다. 지주회사는 연결 이익에 자회사 몫이 섞여 PER이 지나치게 낮아 보인다
+    want = [codes[c] for c in store['px'] if c in codes and (c not in fin or fin[c].get('old'))]
     back = {v: k for k, v in codes.items()}; t1 = time.time()
     for i in range(0, len(want), 100):
         if time.time() - t1 > FIN_BUDGET: log('재무는 시간을 다 써서 다음 실행에서 이어 받아요'); break
@@ -176,7 +182,7 @@ if DART:
             elif a == '자본총계': g['equity'] = v
             elif a == '부채총계': g['liab'] = v
         for s_, g in got.items(): fin[s_] = {**g, 'year': year}
-        for cc in want[i:i + 100]: fin.setdefault(back[cc], {})  # 자료가 없는 회사도 다시 묻지 않게 빈칸으로 둔다
+        for cc in want[i:i + 100]: fin.setdefault(back[cc], {}).pop('old', None)  # 자료가 없는 회사도 다시 묻지 않게 빈칸으로 둔다
         time.sleep(0.2)
     keep(f'fin2-{year}.json', fin); log('재무', sum(1 for v in fin.values() if v.get('c') or v.get('o')), '회사')
     # 업종: 회사 개황의 표준산업분류 앞 두 자리. 한 번 받은 것은 90일 동안 다시 묻지 않는다
@@ -200,7 +206,7 @@ codes_all = [c for c in store['meta'] if c in store['px']]
 val = lambda c: sum(r[4] * r[5] for r in store['px'][c][-20:]) / max(1, len(store['px'][c][-20:]))
 liquid = sorted(codes_all, key=val, reverse=True)[:500]  # 후보는 거래대금 상위 500종목에서만 고른다(휴대폰에서 받을 파일 크기 때문)
 src = '금융위원회 주식시세정보(공공데이터포털, 전 거래일까지, 분할·병합은 추정 보정)' + (', 금융감독원 오픈DART(공시·재무·업종)' if DART else '')
-head = {'asof': store['days'][-1], 'sample': False, 'source': src, 'discKnown': bool(DART), 'haltKnown': bool(DART)}
+head = {'asof': store['days'][-1], 'sample': False, 'source': src, 'discKnown': bool(DART), 'haltKnown': bool(DART) and WARN_OK}
 os.makedirs(f'{root}/data/market/s', exist_ok=True)
 for c in codes_all:  # 보유·관심 종목은 화면이 이 파일을 종목별로 따로 받는다. 어떤 종목을 받는지는 저장소에 남지 않는다
     json.dump({**head, 'stock': stock(c, 130)}, open(f'{root}/data/market/s/{c}.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
