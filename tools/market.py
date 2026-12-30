@@ -28,7 +28,7 @@ def raw(url, tries=3):
     for k in range(tries):
         try:
             req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (compatible; stock-sim/1.0; +https://github.com/seung000313-oss/stock-sim)', 'Accept': 'application/json, */*'})
-            with urllib.request.urlopen(req, timeout=40) as r: return r.read()
+            with urllib.request.urlopen(req, timeout=60) as r: return r.read()
         except urllib.error.HTTPError as e:
             body = e.read()[:300].decode('utf-8', 'replace')
             if k == tries - 1: raise RuntimeError(mask(f'HTTP {e.code} {body}')) from None
@@ -46,6 +46,7 @@ def num(v):
 
 # 1. 시세
 api = [PRICE_API]
+ROWS = int(os.environ.get('PRICE_ROWS', 1000))  # 한 쪽에 4,000건을 달라고 하면 응답이 40초 넘게 걸려 1,000건씩 나눠 받는다
 HINT = {'SERVICE_KEY_IS_NOT_REGISTERED': '공공데이터포털에 등록되지 않은 키로 나와요. 활용 신청 직후라면 키가 퍼지는 데 1~2시간 걸릴 수 있어요. 일반 인증키(Decoding)를 넣었는지 확인해 주세요',
         'SERVICE_ACCESS_DENIED': '이 서비스(금융위원회_주식시세정보) 활용 신청이 승인되지 않았거나 다른 서비스 키예요', 'LIMITED_NUMBER_OF_SERVICE_REQUESTS': '하루 호출 한도를 넘었어요',
         'DEADLINE_HAS_EXPIRED': '키 사용 기간이 끝났어요', 'NO_OPENAPI_SERVICE': '시세 주소가 바뀌었어요', 'SERVICE_KEY_IS_NULL': '키가 비어 있어요'}
@@ -53,7 +54,7 @@ def explain(t):
     m = re.search(r'([A-Z_]{8,})', t); code = m.group(1) if m else ''
     return next((v for k, v in HINT.items() if k in code), '')
 def day_prices(d):
-    q = urllib.parse.urlencode({'serviceKey': GOKR, 'resultType': 'json', 'numOfRows': 4000, 'pageNo': 1, 'basDt': d.strftime('%Y%m%d')}, safe='%')
+    q = urllib.parse.urlencode({'serviceKey': GOKR, 'resultType': 'json', 'numOfRows': ROWS, 'pageNo': 1, 'basDt': d.strftime('%Y%m%d')}, safe='%')
     errs = []
     for u in dict.fromkeys((api[0], PRICE_API, PRICE_API_V3)):
         try: b = raw(f'{u}?{q}').decode('utf-8', 'replace')
@@ -66,7 +67,7 @@ def day_prices(d):
         api[0] = u; body = j.get('response', {}).get('body', {}); it = body.get('items', {}) or {}
         items = it.get('item', []) if isinstance(it, dict) else []
         total, page = int(body.get('totalCount') or len(items)), 1
-        while len(items) < total and page < 5:  # 한 쪽에 다 오지 않으면 다음 쪽을 받는다
+        while len(items) < total and page < 10:  # 한 쪽에 다 오지 않으면 다음 쪽을 받는다
             page += 1; q2 = q.replace('pageNo=1', f'pageNo={page}')
             nxt = (json.loads(raw(f'{u}?{q2}').decode('utf-8')).get('response', {}).get('body', {}).get('items', {}) or {})
             more = nxt.get('item', []) if isinstance(nxt, dict) else []
@@ -81,7 +82,8 @@ store = load('px.json', {'days': [], 'meta': {}, 'px': {}})
 have = set(store['days']); today = dt.date.today(); d = today - dt.timedelta(days=1); calls = 0
 while calls < 230:
     if d.weekday() < 5 and d.isoformat() not in have:
-        rows = day_prices(d); calls += 1
+        t = time.time(); rows = day_prices(d); calls += 1
+        if calls <= 3: log('시세 한 날 받는 데', round(time.time() - t, 1), '초,', len(rows), '종목')
         if calls % 10 == 1: log('시세', d.isoformat(), len(rows), '종목'); keep('px.json', store)  # 중간에 멈춰도 받은 날은 남긴다
         if rows:
             ds = d.isoformat(); store['days'].append(ds)
