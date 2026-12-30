@@ -6,7 +6,7 @@
 # - 갱신은 기준일 다음 영업일 오후 1시 이후, 하루 한 번. 그래서 저녁에 돌리면 '전 거래일'까지 들어온다.
 # - 수정주가가 아닌 그날의 실제 거래가격(비수정주가)이다. 액면분할·병합은 상장주식수 변화로 추정해 이전 가격을 고친다.
 # - 종가·시가·고가·저가는 정규장 마감 기준, 거래량은 한국거래소 거래 합계(다른 거래소 제외).
-import datetime as dt, io, json, os, sys, time, urllib.parse, urllib.request, zipfile
+import datetime as dt, io, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request, zipfile
 import xml.etree.ElementTree as ET
 root = sys.argv[1] if len(sys.argv) > 1 else '.'
 DART, GOKR = os.environ.get('DART_API_KEY', ''), os.environ.get('DATA_GO_KR_KEY', '')
@@ -16,13 +16,22 @@ os.makedirs(CACHE, exist_ok=True)
 PRICE_API = 'https://apis.data.go.kr/1160100/service/GetStockSecuritiesInfoService/getStockPriceInfo'
 PRICE_API_V3 = 'https://apis.data.go.kr/1160100/GetStockSecuritiesInfoService_V3/getStockPriceInfo'  # 확인 필요: 포털 메타데이터에 보이는 새 주소. 위 주소가 실패하면 쓴다
 
+def mask(t):  # 오류를 기록할 때 인증키가 찍히지 않게 가린다(공개 저장소라 실행 기록도 공개된다)
+    t = str(t)
+    for k in (GOKR, DART):
+        if k:
+            for v in {k, urllib.parse.quote(k, safe=''), urllib.parse.quote_plus(k)}: t = t.replace(v, '<키>')
+    return t
 def raw(url, tries=3):
     for k in range(tries):
         try:
             with urllib.request.urlopen(url, timeout=90) as r: return r.read()
-        except Exception:
-            if k == tries - 1: raise
-            time.sleep(3 * (k + 1))
+        except urllib.error.HTTPError as e:
+            body = e.read()[:300].decode('utf-8', 'replace')
+            if k == tries - 1: raise RuntimeError(mask(f'HTTP {e.code} {body}')) from None
+        except Exception as e:
+            if k == tries - 1: raise RuntimeError(mask(f'{type(e).__name__} {e}')) from None
+        time.sleep(3 * (k + 1))
 def get(url): return json.loads(raw(url).decode('utf-8'))
 def load(name, empty):
     p = f'{CACHE}/{name}'; return json.load(open(p, encoding='utf-8')) if os.path.exists(p) else empty
@@ -34,13 +43,25 @@ def num(v):
 
 # 1. 시세
 api = [PRICE_API]
+HINT = {'SERVICE_KEY_IS_NOT_REGISTERED': '공공데이터포털에 등록되지 않은 키로 나와요. 활용 신청 직후라면 키가 퍼지는 데 1~2시간 걸릴 수 있어요. 일반 인증키(Decoding)를 넣었는지 확인해 주세요',
+        'SERVICE_ACCESS_DENIED': '이 서비스(금융위원회_주식시세정보) 활용 신청이 승인되지 않았거나 다른 서비스 키예요', 'LIMITED_NUMBER_OF_SERVICE_REQUESTS': '하루 호출 한도를 넘었어요',
+        'DEADLINE_HAS_EXPIRED': '키 사용 기간이 끝났어요', 'NO_OPENAPI_SERVICE': '시세 주소가 바뀌었어요', 'SERVICE_KEY_IS_NULL': '키가 비어 있어요'}
+def explain(t):
+    m = re.search(r'([A-Z_]{8,})', t); code = m.group(1) if m else ''
+    return next((v for k, v in HINT.items() if k in code), '')
 def day_prices(d):
     q = urllib.parse.urlencode({'serviceKey': GOKR, 'resultType': 'json', 'numOfRows': 4000, 'pageNo': 1, 'basDt': d.strftime('%Y%m%d')}, safe='%')
+    errs = []
     for u in dict.fromkeys((api[0], PRICE_API_V3)):
-        try: j = get(f'{u}?{q}')
-        except Exception: continue
+        try: b = raw(f'{u}?{q}').decode('utf-8', 'replace')
+        except Exception as e: errs.append(f'{u.split("/")[4]}: {e}'); continue
+        try: j = json.loads(b)
+        except ValueError: errs.append(f'{u.split("/")[4]}: JSON이 아닌 응답 {mask(b[:300])}'); continue
+        h = j.get('response', {}).get('header', {})
+        if h and h.get('resultCode') not in (None, '00'): errs.append(f'{u.split("/")[4]}: {h.get("resultCode")} {h.get("resultMsg")}'); continue
         api[0] = u; it = j.get('response', {}).get('body', {}).get('items', {}) or {}
         return it.get('item', []) if isinstance(it, dict) else []
+    for e in errs: print('시세 오류', mask(e), '|', explain(e))
     raise SystemExit('시세 주소에 연결하지 못했어요')
 store = load('px.json', {'days': [], 'meta': {}, 'px': {}})
 have = set(store['days']); today = dt.date.today(); d = today - dt.timedelta(days=1); calls = 0
