@@ -78,6 +78,13 @@ def day_prices(d):
     try: raw('https://opendart.fss.or.kr/', tries=1); print('참고: 오픈DART 사이트에는 연결됨')
     except Exception as e: print('참고: 오픈DART 사이트도 연결 안 됨(해외 접속 차단 가능성)', mask(e))
     raise SystemExit('시세 주소에 연결하지 못했어요')
+def probe():  # 작은 요청으로 연결 상태를 먼저 본다(키는 기록하지 않는다)
+    for u in (PRICE_API, PRICE_API_V3):
+        for rows, bas in ((1, '20261217'), (10, (dt.date.today() - dt.timedelta(days=1)).strftime('%Y%m%d'))):
+            t = time.time(); q = urllib.parse.urlencode({'serviceKey': GOKR, 'resultType': 'json', 'numOfRows': rows, 'pageNo': 1, 'basDt': bas}, safe='%')
+            try: b = raw(f'{u}?{q}', tries=1).decode('utf-8', 'replace'); log('점검', u[:5], rows, bas, f'{time.time() - t:.1f}초', mask(b[:160]).replace(chr(10), ' '))
+            except Exception as e: log('점검', u[:5], rows, bas, f'{time.time() - t:.1f}초', mask(e)[:200])
+probe()
 store = load('px.json', {'days': [], 'meta': {}, 'px': {}})
 have = set(store['days']); today = dt.date.today(); d = today - dt.timedelta(days=1); calls = 0
 while calls < 230:
