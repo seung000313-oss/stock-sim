@@ -44,9 +44,10 @@ export function features(s, asof) {
   const ma = (k) => avg(c.slice(-k)), ret = (k) => last / c[n - 1 - k] - 1, rets = c.slice(1).map((x, i) => x / c[i] - 1);
   const tr = px.slice(-15).map((r, i, a) => (i ? Math.max(r[2] - r[3], Math.abs(r[2] - a[i - 1][4]), Math.abs(r[3] - a[i - 1][4])) : r[2] - r[3])).slice(1);
   const val20 = avg(px.slice(-20).map((r) => r[4] * r[5])), vol20 = sd(rets.slice(-20)), atr = avg(tr), hi = Math.max(...px.slice(-250).map((r) => r[2]));
-  const cap = s.shares > 0 ? last * s.shares : null, ni = s.ni ?? null, eq = s.equity ?? null;
+  const cap = s.shares > 0 ? last * s.shares : null, pos = (a) => a.filter((x) => x > 0), ni = s.ni ?? null, eq = s.equity ?? null;
+  const niP = pos([s.ni, s.niO]), eqP = pos([s.equity, s.equityO]), niLow = niP.length ? Math.min(...niP) : null, eqLow = eqP.length ? Math.min(...eqP) : null; // 지주회사는 연결 이익에 자회사 몫이 섞여 PER이 낮아 보이므로 작은 쪽을 쓴다
   const loss = s.eps != null ? s.eps <= 0 : ni != null ? ni <= 0 : null; // null이면 자료 없음
-  const per = s.eps > 0 ? last / s.eps : ni > 0 && cap ? cap / ni : null, pbr = s.bps > 0 ? last / s.bps : eq > 0 && cap ? cap / eq : null;
+  const per = s.eps > 0 ? last / s.eps : ni > 0 && niLow && cap ? cap / niLow : null, pbr = s.bps > 0 ? last / s.bps : eqLow && cap ? cap / eqLow : null;
   const roe = s.roe ?? (ni != null && eq > 0 ? +(ni / eq * 100).toFixed(1) : null), debt = s.debt ?? (s.liab != null && eq > 0 ? Math.round(s.liab / eq * 100) : null);
   const recent = (s.disc ?? []).filter((d) => days(d.date, asof) <= 20), spike = v[n - 1] / avg(v.slice(-21, -1));
   return { code: s.code, name: s.name, market: s.market, sector: s.sector, last, ma20: ma(20), ma60: ma(60), r20: ret(20), r60: ret(60), vol20, atr, atrPct: atr / last, val20, hiGap: last / hi - 1, per, pbr, loss, roe, debt, div: s.div ?? null, fin: s.fin ?? null, recent, spike, ai: aiProxy(s, asof), halt: !!s.halt || v[n - 1] === 0, warn: !!s.warn, date: px[n - 1][0] };
@@ -71,13 +72,14 @@ export function screen(market, rules) {
   const asof = market.asof, out = [];
   for (const s of market.stocks ?? []) {
     const f = features(s, asof), pro = [], con = [], miss = []; if (f.short) continue;
+    if (/스팩|기업인수목적/.test(s.name) || /\d?우[A-C]?$/.test(s.name)) continue; // 우선주와 스팩은 후보에서 뺀다
     if (f.halt || f.warn) continue; if (f.val20 < 1e9) continue; // 거래정지(마지막 날 거래량 0 포함)와 관리종목은 후보에서 뺀다 // 거래대금 하루 10억 원 미만은 사고팔기 어렵다
     let tr = 0; if (f.last > f.ma60) { tr += 10; pro.push('가격이 60일 평균 위'); } else con.push('가격이 60일 평균 아래'); if (f.ma20 > f.ma60) { tr += 10; pro.push('20일 평균이 60일 평균 위'); } if (f.r60 > 0 && f.r60 < 0.6) tr += 5; else if (f.r60 >= 0.6) con.push(`60일 동안 ${(f.r60 * 100).toFixed(0)}% 올라 과열 가능성`);
     const na = []; let va = 0, vaMax = 20;
-    if (f.loss === true) { con.push(f.roe != null ? `적자(ROE ${f.roe}%)` : '최근 연간 적자'); } else if (f.per === null) { miss.push('PER 계산에 필요한 이익 자료 없음'); vaMax -= 12; } else if (f.per < 8) { va += 12; pro.push(`PER ${f.per.toFixed(1)}배로 낮음`); } else if (f.per < 15) va += 8; else if (f.per > 30) con.push(`PER ${f.per.toFixed(1)}배로 높음`);
+    if (f.loss === true) { con.push(f.roe != null ? `적자(ROE ${f.roe}%)` : '최근 연간 적자'); } else if (f.per === null) { miss.push('PER 계산에 필요한 이익 자료 없음'); vaMax -= 12; } else if (f.per < 2) { vaMax -= 12; miss.push(`PER ${f.per.toFixed(1)}배는 일회성 이익이나 자회사 이익이 섞였을 수 있어 점수에서 뺌`); } else if (f.per < 8) { va += 12; pro.push(`PER ${f.per.toFixed(1)}배로 낮음`); } else if (f.per < 15) va += 8; else if (f.per > 30) con.push(`PER ${f.per.toFixed(1)}배로 높음`);
     if (f.pbr === null) { miss.push('PBR 계산에 필요한 자본 자료 없음'); vaMax -= 8; } else if (f.pbr < 1) { va += 8; pro.push(`PBR ${f.pbr.toFixed(2)}배`); } else if (f.pbr < 2) va += 4;
     let pf = 0, pfMax = 20; if (f.roe === null) { miss.push('ROE 자료 없음'); pfMax = 0; } else if (f.roe >= 12) { pf += 20; pro.push(`ROE ${f.roe}%`); } else if (f.roe >= 8) pf += 12; else if (f.roe < 0) { if (f.loss !== true) con.push(`ROE ${f.roe}%(적자)`); } else pf += 5;
-    let st = 0, stMax = 15; if (f.vol20 < 0.015) st += 8; else if (f.vol20 < 0.025) st += 5; else con.push(`하루 변동이 커요(표준편차 ${(f.vol20 * 100).toFixed(1)}%)`); if (f.debt === null) { miss.push('부채비율 자료 없음'); stMax -= 7; } else if (f.debt < 100) st += 7; else if (f.debt > 200) con.push(`부채비율 ${f.debt}%`); else st += 3;
+    let st = 0, stMax = 15; if (f.vol20 < 0.015) st += 8; else if (f.vol20 < 0.025) st += 5; else con.push(`하루 변동이 커요(표준편차 ${(f.vol20 * 100).toFixed(1)}%)`); const fin = /금융|보험|지주/.test(f.sector ?? ''); if (f.debt === null) { miss.push('부채비율 자료 없음'); stMax -= 7; } else if (fin || (!f.sector && f.debt > 500)) { stMax -= 7; miss.push(fin ? '금융·지주회사라 부채비율로 비교하지 않음' : `부채비율 ${f.debt}%(금융회사일 수 있어 점수에서 뺌)`); } else if (f.debt < 100) st += 7; else if (f.debt > 200) con.push(`부채비율 ${f.debt}%`); else st += 3;
     let ds = 5, dsMax = 10; const dk = market.discKnown !== false; if (!dk) { dsMax = 0; ds = 0; miss.push('공시 자료 없음'); } for (const d of f.recent) { if (d.tone > 0) { ds += 3; pro.push(`공시: ${d.title}(${d.date})`); } else if (d.tone < 0) { ds -= 5; con.push(`공시: ${d.title}(${d.date})`); } } ds = clamp(ds, 0, dsMax);
     const lq = f.val20 > 2e10 ? 10 : f.val20 > 5e9 ? 7 : 4;
     if (!vaMax) na.push('가치'); if (!pfMax) na.push('수익성'); if (!dsMax) na.push('공시');

@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 root = sys.argv[1] if len(sys.argv) > 1 else '.'
 DART, GOKR = os.environ.get('DART_API_KEY', ''), os.environ.get('DATA_GO_KR_KEY', '')
 if not GOKR: print('DATA_GO_KR_KEY가 없어 건너뜀'); sys.exit(0)
-KEEP, BUDGET, CACHE = 130, int(os.environ.get('PRICE_BUDGET', 25 * 60)), os.environ.get('CACHE_DIR', f'{root}/.cache')  # 누적본은 Actions 캐시에만 두고 저장소에 넣지 않는다
+KEEP, BUDGET, FIN_BUDGET, CACHE = 130, int(os.environ.get('PRICE_BUDGET', 25 * 60)), 20 * 60, os.environ.get('CACHE_DIR', f'{root}/.cache')  # 누적본은 Actions 캐시에만 두고 저장소에 넣지 않는다
 os.makedirs(CACHE, exist_ok=True)
 PRICE_API = 'https://apis.data.go.kr/1160100/GetStockSecuritiesInfoService_V3/getStockPriceInfo_V3'  # 2026-12-17 명세 개정 뒤 주소. 예전 service/...getStockPriceInfo는 '서비스 없음'(코드 12)을 돌려준다
 PRICE_API_V3 = PRICE_API.replace('https://', 'http://')  # 실행 환경에서 https 연결이 끊기면 http로 다시 시도한다
@@ -111,15 +111,18 @@ for c in list(store['px']):
 keep('px.json', store); log('시세 누적', len(store['days']), '거래일')
 if len(store['days']) < 61: log('시세가 61거래일보다 적어 아직 제안을 만들 수 없어요. 다음 실행에서 이어 받아요'); sys.exit(0)  # 사이트는 예시 자료 그대로 둔다
 
-def adjusted(rows):  # 비수정주가를 고친다: 하루 변동이 가격제한폭(±30%)을 넘고 상장주식수가 바뀌었으면 분할·병합으로 본다
+def adjusted(rows):  # 비수정주가를 고친다: 하루 변동이 가격제한폭(±30%)을 넘으면 분할·병합·무상증자로 본다(주식수 변화, 없으면 시가 비율)
     out = [list(r) for r in rows]
     for i in range(1, len(out)):
         p, c = out[i - 1], out[i]
-        if p[4] and c[4] and p[6] and c[6] and p[6] != c[6] and not (0.69 <= c[4] / p[4] <= 1.31):
-            f = p[6] / c[6]
+        if not (p[4] and c[4]) or 0.69 <= c[4] / p[4] <= 1.31: continue
+        if p[6] and c[6] and p[6] != c[6]: f = p[6] / c[6]
+        elif c[1] and not (0.69 <= c[1] / p[4] <= 1.31): f = c[1] / p[4]  # 무상증자는 새 주식이 몇 주 뒤에 상장돼 주식수가 그날 바뀌지 않는다. 시가가 제한폭 밖이면 기준가가 바뀐 날로 보고 시가 비율로 고친다
+        else: continue
+        if True:
             for k in range(i):
                 for j in (1, 2, 3, 4): out[k][j] = round(out[k][j] * f)
-                out[k][5] = round(out[k][5] / f); out[k][6] = c[6]
+                out[k][5] = round(out[k][5] / f); out[k][6] = c[6] or out[k][6]
     return [r[:6] for r in out]
 
 # 2. 공시, 재무, 업종(오픈DART). 키가 없으면 '확인 못 함'으로 남긴다
@@ -129,11 +132,12 @@ KSIC = {'10': '식료품', '11': '음료', '13': '섬유', '14': '의복', '17':
 def dart(path, **q): return get(f'https://opendart.fss.or.kr/api/{path}?' + urllib.parse.urlencode({'crtfc_key': DART, **q}))
 if DART:
     end = today
-    for kind, days in (('', 30), ('I', 120)):  # 전체 공시 30일, 거래소 공시(관리종목 지정·해제) 120일
+    for kind, days in (('', 30), ('I', 89)):  # 전체 공시 30일, 거래소 공시(관리종목 지정·해제) 89일. 회사를 정하지 않으면 3개월까지만 검색된다
         page = 1
         while page < 400:
             q = {'bgn_de': (end - dt.timedelta(days=days)).strftime('%Y%m%d'), 'end_de': end.strftime('%Y%m%d'), 'page_count': 100, 'page_no': page, **({'pblntf_ty': kind} if kind else {})}
             j = dart('list.json', **q)
+            if j.get('status') not in (None, '000'): log('공시 검색', kind or '전체', j.get('status'), j.get('message')); break
             for x in sorted(j.get('list', []), key=lambda x: x['rcept_dt']):
                 c = x.get('stock_code'); t = x.get('report_nm', '').replace(' ', '')
                 if not c or c not in store['px']: continue
@@ -156,33 +160,32 @@ if DART:
         keep('corp.json', codes); keep('corp_at.json', {'d': today.isoformat()})
     # 최근 사업보고서의 주요 계정(순이익, 자본총계, 부채총계). 연결 재무제표가 있으면 연결, 없으면 별도
     year = today.year - 1 if today.month >= 4 else today.year - 2
-    fin = load(f'fin-{year}.json', {})
+    fin = load(f'fin2-{year}.json', {})  # 연결(c)과 별도(o)를 함께 남긴다. 지주회사는 연결 이익에 자회사 몫이 섞여 PER이 지나치게 낮아 보인다
     want = [codes[c] for c in store['px'] if c in codes and c not in fin]
-    back = {v: k for k, v in codes.items()}
+    back = {v: k for k, v in codes.items()}; t1 = time.time()
     for i in range(0, len(want), 100):
+        if time.time() - t1 > FIN_BUDGET: log('재무는 시간을 다 써서 다음 실행에서 이어 받아요'); break
         try: j = dart('fnlttMultiAcnt.json', corp_code=','.join(want[i:i + 100]), bsns_year=year, reprt_code='11011')
-        except Exception: continue
+        except Exception as e: log('재무 오류', mask(e)[:120]); continue
         got = {}
         for x in j.get('list', []):
-            s = back.get(x.get('corp_code')); a = x.get('account_nm', '').replace(' ', ''); v = num(x.get('thstrm_amount'))
-            if not s or v is None: continue
-            g = got.setdefault(s, {'CFS': {}, 'OFS': {}}).setdefault(x.get('fs_div', 'OFS'), {})
+            s_ = back.get(x.get('corp_code')); a = x.get('account_nm', '').replace(' ', ''); v = num(x.get('thstrm_amount'))
+            if not s_ or v is None: continue
+            g = got.setdefault(s_, {'c': {}, 'o': {}}).setdefault('c' if x.get('fs_div') == 'CFS' else 'o', {})
             if a.startswith('당기순이익'): g['ni'] = v
             elif a == '자본총계': g['equity'] = v
             elif a == '부채총계': g['liab'] = v
-        for s, g in got.items():
-            pick = 'CFS' if g['CFS'].get('equity') else 'OFS'
-            fin[s] = {**g[pick], 'basis': f"{year} 사업보고서 {'연결' if pick == 'CFS' else '별도'}"}
+        for s_, g in got.items(): fin[s_] = {**g, 'year': year}
         for cc in want[i:i + 100]: fin.setdefault(back[cc], {})  # 자료가 없는 회사도 다시 묻지 않게 빈칸으로 둔다
         time.sleep(0.2)
-    keep(f'fin-{year}.json', fin); log('재무', sum(1 for v in fin.values() if v.get('equity')), '회사')
+    keep(f'fin2-{year}.json', fin); log('재무', sum(1 for v in fin.values() if v.get('c') or v.get('o')), '회사')
     # 업종: 회사 개황의 표준산업분류 앞 두 자리. 한 번 받은 것은 90일 동안 다시 묻지 않는다
     sector = load('sector.json', {}); n = 0
     for c in store['px']:
-        if c in codes and (c not in sector or sector[c].get('at', '') < (today - dt.timedelta(days=90)).isoformat()) and n < 400:  # 한 번에 400곳씩만 묻고 나머지는 다음 실행에서 채운다
+        if c in codes and (c not in sector or sector[c].get('at', '') < (today - dt.timedelta(days=90)).isoformat()) and n < 1000:  # 한 번에 1,000곳씩 묻고 나머지는 다음 실행에서 채운다
             try:
-                j = dart('company.json', corp_code=codes[c]); k = (j.get('induty_code') or '')[:2]
-                sector[c] = {'s': KSIC.get(k, f'산업분류 {k}') if k else None, 'at': today.isoformat()}
+                j = dart('company.json', corp_code=codes[c]); ic = j.get('induty_code') or ''; k = ic[:2]
+                sector[c] = {'s': '지주회사' if ic.startswith('6499') or ic.startswith('7151') else KSIC.get(k, f'산업분류 {k}') if k else None, 'at': today.isoformat()}
             except Exception: pass
             n += 1; time.sleep(0.1)
     keep('sector.json', sector); log('업종', sum(1 for v in sector.values() if v.get('s')), '종목')
@@ -191,7 +194,8 @@ if DART:
 def stock(c, n):
     m, rows, f = store['meta'][c], adjusted(store['px'][c]), fin.get(c, {})
     return {'code': c, 'name': m['name'], 'market': m['market'], 'sector': (sector.get(c) or {}).get('s'), 'shares': store['px'][c][-1][6] or None, 'eps': None, 'bps': None, 'roe': None, 'debt': None, 'div': None,
-            'ni': f.get('ni'), 'equity': f.get('equity'), 'liab': f.get('liab'), 'fin': f.get('basis'), 'halt': False, 'warn': c in warn, 'px': rows[-n:], 'disc': disc.get(c, [])[:10]}
+            'ni': (f.get('c') or f.get('o') or {}).get('ni'), 'equity': (f.get('c') or f.get('o') or {}).get('equity'), 'liab': (f.get('c') or f.get('o') or {}).get('liab'),
+            'niO': (f.get('o') or {}).get('ni'), 'equityO': (f.get('o') or {}).get('equity'), 'fin': f"{f['year']} 사업보고서 {'연결' if f.get('c') else '별도'}" if f.get('year') and (f.get('c') or f.get('o')) else None, 'halt': False, 'warn': c in warn, 'px': rows[-n:], 'disc': disc.get(c, [])[:10]}
 codes_all = [c for c in store['meta'] if c in store['px']]
 val = lambda c: sum(r[4] * r[5] for r in store['px'][c][-20:]) / max(1, len(store['px'][c][-20:]))
 liquid = sorted(codes_all, key=val, reverse=True)[:500]  # 후보는 거래대금 상위 500종목에서만 고른다(휴대폰에서 받을 파일 크기 때문)
@@ -202,4 +206,4 @@ for c in codes_all:  # 보유·관심 종목은 화면이 이 파일을 종목�
     json.dump({**head, 'stock': stock(c, 130)}, open(f'{root}/data/market/s/{c}.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 out = {**head, 'stocks': [stock(c, 65) for c in liquid]}
 json.dump(out, open(f'{root}/data/market/latest.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
-print('latest', out['asof'], len(liquid), 'candidates,', len(codes_all), 'stock files,', sum(len(v) for v in disc.values()), 'disclosures,', sum(1 for v in fin.values() if v.get('equity')), 'financials')
+print('latest', out['asof'], len(liquid), 'candidates,', len(codes_all), 'stock files,', sum(len(v) for v in disc.values()), 'disclosures,', sum(1 for v in fin.values() if v.get('c') or v.get('o')), 'financials')
