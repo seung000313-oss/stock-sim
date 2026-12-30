@@ -38,7 +38,7 @@ export function coverage(market) {
   };
   const has = cnt;
   add(has((x) => x.eps != null || x.ni != null || x.bps != null || x.equity != null), 'PER·PBR'); add(has((x) => x.roe != null || (x.ni != null && x.equity)), 'ROE'); add(has((x) => x.debt != null || (x.liab != null && x.equity)), '부채비율');
-  add(has((x) => x.div != null), '배당수익률'); add(has((x) => x.sector), '업종'); add(has((x) => (x.disc ?? []).length) > 0, '최근 공시의 성격(증자·전환사채·자사주·계약·실적)'); add(market.haltKnown !== false, '거래정지·관리종목');
+  add(has((x) => x.div != null), '배당수익률'); add(has((x) => x.sector), '업종'); add(has((x) => (x.disc ?? []).length) > 0, '최근 공시의 성격(증자·전환사채·자사주·계약·실적)'); add(market.haltKnown !== false, market.warnFrom ? `거래정지·관리종목(관리종목은 ${market.warnFrom} 이후 지정 공시로 확인, 그 전 지정분은 빠질 수 있음)` : '거래정지·관리종목');
   return out;
 }
 
@@ -84,7 +84,7 @@ export function screen(market, rules) {
     if (f.loss === true) { con.push(f.roe != null ? `적자(ROE ${f.roe}%)` : '최근 연간 적자'); } else if (f.per === null) { miss.push('PER 계산에 필요한 이익 자료 없음'); vaMax -= 12; } else if (f.per < 2) { vaMax -= 12; miss.push(`PER ${f.per.toFixed(1)}배는 일회성 이익이나 자회사 이익이 섞였을 수 있어 점수에서 뺌`); } else if (f.per < 8) { va += 12; pro.push(`PER ${f.per.toFixed(1)}배로 낮음`); } else if (f.per < 15) va += 8; else if (f.per > 30) con.push(`PER ${f.per.toFixed(1)}배로 높음`);
     if (f.pbr === null) { miss.push('PBR 계산에 필요한 자본 자료 없음'); vaMax -= 8; } else if (f.pbr < 1) { va += 8; pro.push(`PBR ${f.pbr.toFixed(2)}배`); } else if (f.pbr < 2) va += 4;
     let pf = 0, pfMax = 20; if (f.roe === null) { miss.push('ROE 자료 없음'); pfMax = 0; } else if (f.roe >= 12) { pf += 20; pro.push(`ROE ${f.roe}%`); } else if (f.roe >= 8) pf += 12; else if (f.roe < 0) { if (f.loss !== true) con.push(`ROE ${f.roe}%(적자)`); } else pf += 5;
-    let st = 0, stMax = 15; if (f.vol20 < 0.015) st += 8; else if (f.vol20 < 0.025) st += 5; else con.push(`하루 변동이 커요(표준편차 ${(f.vol20 * 100).toFixed(1)}%)`); const fin = /금융|보험|지주/.test(f.sector ?? ''); if (f.debt === null) { miss.push('부채비율 자료 없음'); stMax -= 7; } else if (fin || (!f.sector && f.debt > 500)) { stMax -= 7; miss.push(fin ? '금융·지주회사라 부채비율로 비교하지 않음' : `부채비율 ${f.debt}%(금융회사일 수 있어 점수에서 뺌)`); } else if (f.debt < 100) st += 7; else if (f.debt > 200) con.push(`부채비율 ${f.debt}%`); else st += 3;
+    let st = 0, stMax = 15; if (f.vol20 < 0.015) st += 8; else if (f.vol20 < 0.025) st += 5; else con.push(`하루 변동이 커요(표준편차 ${(f.vol20 * 100).toFixed(1)}%)`); const fin = /금융|보험|지주/.test(f.sector ?? ''); if (f.debt === null) { miss.push('부채비율 자료 없음'); stMax -= 7; } else if (fin || (!f.sector && f.debt > 500)) { st += 3; miss.push(fin ? '금융·지주회사라 부채비율 대신 중간 점수(7점 중 3점)' : `부채비율 ${f.debt}%(금융회사일 수 있어 중간 점수 7점 중 3점)`); } else if (f.debt < 100) st += 7; else if (f.debt > 200) con.push(`부채비율 ${f.debt}%`); else st += 3;
     let ds = 5, dsMax = 10; const dk = market.discKnown !== false; if (!dk) { dsMax = 0; ds = 0; miss.push('공시 자료 없음'); } for (const d of f.recent) { if (d.tone > 0) { ds += 3; pro.push(`공시: ${d.title}(${d.date})`); } else if (d.tone < 0) { ds -= 5; con.push(`공시: ${d.title}(${d.date})`); } } ds = clamp(ds, 0, dsMax);
     const lq = f.val20 > 2e10 ? 10 : f.val20 > 5e9 ? 7 : 4;
     if (!vaMax) na.push('가치'); if (!pfMax) na.push('수익성'); if (!dsMax) na.push('공시');

@@ -133,10 +133,16 @@ def dart(path, **q): return get(f'https://opendart.fss.or.kr/api/{path}?' + urll
 if DART:
     end = today
     WARN_OK = True
-    for kind, days in (('', 30), ('I', 89)):  # 전체 공시 30일, 거래소 공시(관리종목 지정·해제) 89일. 회사를 정하지 않으면 3개월까지만 검색된다
+    # 관리종목은 지정 공시로만 알 수 있다. 회사를 정하지 않은 검색은 3개월까지만 되므로, 최근 89일을 매번 보고 실행마다 89일씩 더 옛날을 채워 1년까지 쌓는다
+    wst = load('warn.json', {'from': today.isoformat(), 'ev': {}})
+    spans = [('', today - dt.timedelta(days=30), today), ('I', today - dt.timedelta(days=89), today)]
+    old_from = dt.date.fromisoformat(wst['from'])
+    if old_from > today - dt.timedelta(days=89): old_from = today - dt.timedelta(days=89)
+    if old_from > today - dt.timedelta(days=365): spans.append(('I', old_from - dt.timedelta(days=89), old_from - dt.timedelta(days=1)))
+    for kind, bgn, end in spans:
         page = 1
         while page < 400:
-            q = {'bgn_de': (end - dt.timedelta(days=days)).strftime('%Y%m%d'), 'end_de': end.strftime('%Y%m%d'), 'page_count': 100, 'page_no': page, **({'pblntf_ty': kind} if kind else {})}
+            q = {'bgn_de': bgn.strftime('%Y%m%d'), 'end_de': end.strftime('%Y%m%d'), 'page_count': 100, 'page_no': page, **({'pblntf_ty': kind} if kind else {})}
             j = dart('list.json', **q)
             if j.get('status') not in (None, '000', '013'):  # 013은 결과 없음
                 log('공시 검색', kind or '전체', j.get('status'), j.get('message'))
@@ -144,8 +150,9 @@ if DART:
                 break
             for x in sorted(j.get('list', []), key=lambda x: x['rcept_dt']):
                 c = x.get('stock_code'); t = x.get('report_nm', '').replace(' ', '')
-                if not c or c not in store['px']: continue
-                if '관리종목지정' in t: (warn.discard(c) if '해제' in t else warn.add(c))
+                if not c: continue
+                if c not in store['px'] and not kind: continue
+                if '관리종목지정' in t and wst['ev'].get(c, ['0'])[0] <= x['rcept_dt']: wst['ev'][c] = [x['rcept_dt'], 0 if '해제' in t else 1]
                 if kind: continue
                 tone = next((v for v, ks in TONE if any(k in t for k in ks)), 0)
                 if tone == 0 and '실적' not in t and '주요사항' not in t: continue
@@ -153,6 +160,10 @@ if DART:
             if page % 20 == 1: log('공시', kind or '전체', page, '/', j.get('total_page'))
             if page >= int(j.get('total_page') or 1): break
             page += 1
+        if kind == 'I' and WARN_OK and bgn < old_from: wst['from'] = bgn.isoformat()
+    if WARN_OK and dt.date.fromisoformat(wst['from']) > today - dt.timedelta(days=89): wst['from'] = (today - dt.timedelta(days=89)).isoformat()
+    keep('warn.json', wst); warn = {c for c, (d, on) in wst['ev'].items() if on}
+    WARN_FROM = wst['from']; log('관리종목', len(warn), '종목, 지정 공시를 본 기간', WARN_FROM, '부터')
     for c in disc: disc[c].sort(key=lambda x: x['date'], reverse=True)
     # 종목코드 → 오픈DART 고유번호(30일마다 새로 받는다)
     codes = load('corp.json', {})
@@ -188,10 +199,10 @@ if DART:
     # 업종: 회사 개황의 표준산업분류 앞 두 자리. 한 번 받은 것은 90일 동안 다시 묻지 않는다
     sector = load('sector.json', {}); n = 0
     for c in store['px']:
-        if c in codes and (c not in sector or sector[c].get('at', '') < (today - dt.timedelta(days=90)).isoformat()) and n < 1000:  # 한 번에 1,000곳씩 묻고 나머지는 다음 실행에서 채운다
+        if c in codes and (c not in sector or sector[c].get('at', '') < (today - dt.timedelta(days=90)).isoformat() or (sector[c].get('s') == '금융' and 'ic' not in sector[c])) and n < 1000:  # 예전에 지주회사를 '금융'으로 묶어 둔 곳은 다시 묻는다. 한 번에 1,000곳씩 묻고 나머지는 다음 실행에서 채운다
             try:
                 j = dart('company.json', corp_code=codes[c]); ic = j.get('induty_code') or ''; k = ic[:2]
-                sector[c] = {'s': '지주회사' if ic.startswith('6499') or ic.startswith('7151') else KSIC.get(k, f'산업분류 {k}') if k else None, 'at': today.isoformat()}
+                sector[c] = {'s': '지주회사' if ic.startswith('6499') or ic.startswith('7151') else KSIC.get(k, f'산업분류 {k}') if k else None, 'ic': ic[:5], 'at': today.isoformat()}
             except Exception: pass
             n += 1; time.sleep(0.1)
     keep('sector.json', sector); log('업종', sum(1 for v in sector.values() if v.get('s')), '종목')
@@ -206,7 +217,7 @@ codes_all = [c for c in store['meta'] if c in store['px']]
 val = lambda c: sum(r[4] * r[5] for r in store['px'][c][-20:]) / max(1, len(store['px'][c][-20:]))
 liquid = sorted(codes_all, key=val, reverse=True)[:500]  # 후보는 거래대금 상위 500종목에서만 고른다(휴대폰에서 받을 파일 크기 때문)
 src = '금융위원회 주식시세정보(공공데이터포털, 전 거래일까지, 분할·병합은 추정 보정)' + (', 금융감독원 오픈DART(공시·재무·업종)' if DART else '')
-head = {'asof': store['days'][-1], 'sample': False, 'source': src, 'discKnown': bool(DART), 'haltKnown': bool(DART) and WARN_OK}
+head = {'asof': store['days'][-1], 'sample': False, 'source': src, 'discKnown': bool(DART), 'haltKnown': bool(DART) and WARN_OK, 'warnFrom': WARN_FROM if DART else None}
 os.makedirs(f'{root}/data/market/s', exist_ok=True)
 for c in codes_all:  # 보유·관심 종목은 화면이 이 파일을 종목별로 따로 받는다. 어떤 종목을 받는지는 저장소에 남지 않는다
     json.dump({**head, 'stock': stock(c, 130)}, open(f'{root}/data/market/s/{c}.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
