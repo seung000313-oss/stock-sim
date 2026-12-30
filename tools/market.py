@@ -134,7 +134,7 @@ if DART:
     end = today
     WARN_OK = True
     # 관리종목은 지정 공시로만 알 수 있다. 회사를 정하지 않은 검색은 3개월까지만 되므로, 최근 89일을 매번 보고 실행마다 89일씩 더 옛날을 채워 1년까지 쌓는다
-    wst = load('warn.json', {'from': today.isoformat(), 'ev': {}})
+    wst = load('warn2.json', {'from': today.isoformat(), 'ev': {}}); seen = {}
     spans = [('', today - dt.timedelta(days=30), today), ('I', today - dt.timedelta(days=89), today)]
     old_from = dt.date.fromisoformat(wst['from'])
     if old_from > today - dt.timedelta(days=89): old_from = today - dt.timedelta(days=89)
@@ -152,7 +152,8 @@ if DART:
                 c = x.get('stock_code'); t = x.get('report_nm', '').replace(' ', '')
                 if not c: continue
                 if c not in store['px'] and not kind: continue
-                if '관리종목지정' in t and wst['ev'].get(c, ['0'])[0] <= x['rcept_dt']: wst['ev'][c] = [x['rcept_dt'], 0 if '해제' in t else 1]
+                if '관리종목' in t and kind: seen[t] = seen.get(t, 0) + 1
+                if '관리종목지정' in t and not any(w in t for w in ('우려', '예고', '사유발생', '가능성', '예정')) and wst['ev'].get(c, ['0'])[0] <= x['rcept_dt']: wst['ev'][c] = [x['rcept_dt'], 0 if '해제' in t else 1]  # '지정 우려'·'사유 발생' 안내는 지정이 아니다
                 if kind: continue
                 tone = next((v for v, ks in TONE if any(k in t for k in ks)), 0)
                 if tone == 0 and '실적' not in t and '주요사항' not in t: continue
@@ -162,7 +163,7 @@ if DART:
             page += 1
         if kind == 'I' and WARN_OK and bgn < old_from: wst['from'] = bgn.isoformat()
     if WARN_OK and dt.date.fromisoformat(wst['from']) > today - dt.timedelta(days=89): wst['from'] = (today - dt.timedelta(days=89)).isoformat()
-    keep('warn.json', wst); warn = {c for c, (d, on) in wst['ev'].items() if on}
+    keep('warn2.json', wst); log('관리종목 공시 제목', sorted(seen.items(), key=lambda kv: -kv[1])[:12]); warn = {c for c, (d, on) in wst['ev'].items() if on}
     WARN_FROM = wst['from']; log('관리종목', len(warn), '종목, 지정 공시를 본 기간', WARN_FROM, '부터')
     for c in disc: disc[c].sort(key=lambda x: x['date'], reverse=True)
     # 종목코드 → 오픈DART 고유번호(30일마다 새로 받는다)
