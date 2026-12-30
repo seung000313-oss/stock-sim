@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 root = sys.argv[1] if len(sys.argv) > 1 else '.'
 DART, GOKR = os.environ.get('DART_API_KEY', ''), os.environ.get('DATA_GO_KR_KEY', '')
 if not GOKR: print('DATA_GO_KR_KEY가 없어 건너뜀'); sys.exit(0)
-KEEP, CACHE = 130, os.environ.get('CACHE_DIR', f'{root}/.cache')  # 누적본은 Actions 캐시에만 두고 저장소에 넣지 않는다
+KEEP, BUDGET, CACHE = 130, int(os.environ.get('PRICE_BUDGET', 25 * 60)), os.environ.get('CACHE_DIR', f'{root}/.cache')  # 누적본은 Actions 캐시에만 두고 저장소에 넣지 않는다
 os.makedirs(CACHE, exist_ok=True)
 PRICE_API = 'https://apis.data.go.kr/1160100/GetStockSecuritiesInfoService_V3/getStockPriceInfo_V3'  # 2026-12-17 명세 개정 뒤 주소. 예전 service/...getStockPriceInfo는 '서비스 없음'(코드 12)을 돌려준다
 PRICE_API_V3 = PRICE_API.replace('https://', 'http://')  # 실행 환경에서 https 연결이 끊기면 http로 다시 시도한다
@@ -82,7 +82,7 @@ have = set(store['days']); today = dt.date.today(); d = today - dt.timedelta(day
 while calls < 230:
     if d.weekday() < 5 and d.isoformat() not in have:
         rows = day_prices(d); calls += 1
-        if calls % 10 == 1: log('시세', d.isoformat(), len(rows), '종목')
+        if calls % 10 == 1: log('시세', d.isoformat(), len(rows), '종목'); keep('px.json', store)  # 중간에 멈춰도 받은 날은 남긴다
         if rows:
             ds = d.isoformat(); store['days'].append(ds)
             for r in rows:
@@ -90,13 +90,17 @@ while calls < 230:
                 if not c: continue
                 store['meta'][c] = {'name': r.get('itmsNm'), 'market': r.get('mrktCtg')}
                 store['px'].setdefault(c, []).append([ds, num(r.get('mkp')) or 0, num(r.get('hipr')) or 0, num(r.get('lopr')) or 0, num(r.get('clpr')) or 0, num(r.get('trqu')) or 0, num(r.get('lstgStCnt')) or 0])
+    if time.time() - T0 > BUDGET: log('시세 받기 시간을 다 써서 다음 실행에서 이어 받아요'); break
     if len(set(store['days'])) >= KEEP and (d.isoformat() in have or d < today - dt.timedelta(days=12)): break
     d -= dt.timedelta(days=1)
-store['days'] = sorted(set(store['days']))[-KEEP:]; cut = store['days'][0]
+store['days'] = sorted(set(store['days']))[-KEEP:]
+if not store['days']: log('받은 시세가 없어요'); sys.exit(0)
+cut = store['days'][0]
 for c in list(store['px']):
     rows = sorted({r[0]: r for r in store['px'][c] if r[0] >= cut}.values()); store['px'][c] = rows
     if not rows: store['px'].pop(c); store['meta'].pop(c, None)
 keep('px.json', store); log('시세 누적', len(store['days']), '거래일')
+if len(store['days']) < 61: log('시세가 61거래일보다 적어 아직 제안을 만들 수 없어요. 다음 실행에서 이어 받아요'); sys.exit(0)  # 사이트는 예시 자료 그대로 둔다
 
 def adjusted(rows):  # 비수정주가를 고친다: 하루 변동이 가격제한폭(±30%)을 넘고 상장주식수가 바뀌었으면 분할·병합으로 본다
     out = [list(r) for r in rows]
