@@ -25,7 +25,8 @@ def mask(t):  # 오류를 기록할 때 인증키가 찍히지 않게 가린다(
 def raw(url, tries=3):
     for k in range(tries):
         try:
-            with urllib.request.urlopen(url, timeout=90) as r: return r.read()
+            req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (compatible; stock-sim/1.0; +https://github.com/seung000313-oss/stock-sim)', 'Accept': 'application/json, */*'})
+            with urllib.request.urlopen(req, timeout=90) as r: return r.read()
         except urllib.error.HTTPError as e:
             body = e.read()[:300].decode('utf-8', 'replace')
             if k == tries - 1: raise RuntimeError(mask(f'HTTP {e.code} {body}')) from None
@@ -52,16 +53,18 @@ def explain(t):
 def day_prices(d):
     q = urllib.parse.urlencode({'serviceKey': GOKR, 'resultType': 'json', 'numOfRows': 4000, 'pageNo': 1, 'basDt': d.strftime('%Y%m%d')}, safe='%')
     errs = []
-    for u in dict.fromkeys((api[0], PRICE_API_V3)):
+    for u in dict.fromkeys((api[0], PRICE_API_V3, PRICE_API_V3.replace('https://', 'http://'))):  # 일부 환경에서 https 연결이 끊기는 경우를 대비해 http도 시도한다
         try: b = raw(f'{u}?{q}').decode('utf-8', 'replace')
-        except Exception as e: errs.append(f'{u.split("/")[4]}: {e}'); continue
+        except Exception as e: errs.append(f'{u.split("/")[0][:5] + u.split("/")[4]}: {e}'); continue
         try: j = json.loads(b)
-        except ValueError: errs.append(f'{u.split("/")[4]}: JSON이 아닌 응답 {mask(b[:300])}'); continue
+        except ValueError: errs.append(f'{u.split("/")[0][:5] + u.split("/")[4]}: JSON이 아닌 응답 {mask(b[:300])}'); continue
         h = j.get('response', {}).get('header', {})
-        if h and h.get('resultCode') not in (None, '00'): errs.append(f'{u.split("/")[4]}: {h.get("resultCode")} {h.get("resultMsg")}'); continue
+        if h and h.get('resultCode') not in (None, '00'): errs.append(f'{u.split("/")[0][:5] + u.split("/")[4]}: {h.get("resultCode")} {h.get("resultMsg")}'); continue
         api[0] = u; it = j.get('response', {}).get('body', {}).get('items', {}) or {}
         return it.get('item', []) if isinstance(it, dict) else []
     for e in errs: print('시세 오류', mask(e), '|', explain(e))
+    try: raw('https://opendart.fss.or.kr/', tries=1); print('참고: 오픈DART 사이트에는 연결됨')
+    except Exception as e: print('참고: 오픈DART 사이트도 연결 안 됨(해외 접속 차단 가능성)', mask(e))
     raise SystemExit('시세 주소에 연결하지 못했어요')
 store = load('px.json', {'days': [], 'meta': {}, 'px': {}})
 have = set(store['days']); today = dt.date.today(); d = today - dt.timedelta(days=1); calls = 0
