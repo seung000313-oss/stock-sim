@@ -13,8 +13,8 @@ DART, GOKR = os.environ.get('DART_API_KEY', ''), os.environ.get('DATA_GO_KR_KEY'
 if not GOKR: print('DATA_GO_KR_KEY가 없어 건너뜀'); sys.exit(0)
 KEEP, CACHE = 130, os.environ.get('CACHE_DIR', f'{root}/.cache')  # 누적본은 Actions 캐시에만 두고 저장소에 넣지 않는다
 os.makedirs(CACHE, exist_ok=True)
-PRICE_API = 'https://apis.data.go.kr/1160100/service/GetStockSecuritiesInfoService/getStockPriceInfo'
-PRICE_API_V3 = 'https://apis.data.go.kr/1160100/GetStockSecuritiesInfoService_V3/getStockPriceInfo'  # 확인 필요: 포털 메타데이터에 보이는 새 주소. 위 주소가 실패하면 쓴다
+PRICE_API = 'https://apis.data.go.kr/1160100/GetStockSecuritiesInfoService_V3/getStockPriceInfo_V3'  # 2026-12-17 명세 개정 뒤 주소. 예전 service/...getStockPriceInfo는 '서비스 없음'(코드 12)을 돌려준다
+PRICE_API_V3 = PRICE_API.replace('https://', 'http://')  # 실행 환경에서 https 연결이 끊기면 http로 다시 시도한다
 
 def mask(t):  # 오류를 기록할 때 인증키가 찍히지 않게 가린다(공개 저장소라 실행 기록도 공개된다)
     t = str(t)
@@ -53,15 +53,24 @@ def explain(t):
 def day_prices(d):
     q = urllib.parse.urlencode({'serviceKey': GOKR, 'resultType': 'json', 'numOfRows': 4000, 'pageNo': 1, 'basDt': d.strftime('%Y%m%d')}, safe='%')
     errs = []
-    for u in dict.fromkeys((api[0], PRICE_API_V3, PRICE_API_V3.replace('https://', 'http://'))):  # 일부 환경에서 https 연결이 끊기는 경우를 대비해 http도 시도한다
+    for u in dict.fromkeys((api[0], PRICE_API, PRICE_API_V3)):
         try: b = raw(f'{u}?{q}').decode('utf-8', 'replace')
         except Exception as e: errs.append(f'{u.split("/")[0][:5] + u.split("/")[4]}: {e}'); continue
         try: j = json.loads(b)
         except ValueError: errs.append(f'{u.split("/")[0][:5] + u.split("/")[4]}: JSON이 아닌 응답 {mask(b[:300])}'); continue
         h = j.get('response', {}).get('header', {})
         if h and h.get('resultCode') not in (None, '00'): errs.append(f'{u.split("/")[0][:5] + u.split("/")[4]}: {h.get("resultCode")} {h.get("resultMsg")}'); continue
-        api[0] = u; it = j.get('response', {}).get('body', {}).get('items', {}) or {}
-        return it.get('item', []) if isinstance(it, dict) else []
+        if 'OpenAPI_ServiceResponse' in j: errs.append(f'{u[:5]}: {mask(json.dumps(j, ensure_ascii=False)[:300])}'); continue
+        api[0] = u; body = j.get('response', {}).get('body', {}); it = body.get('items', {}) or {}
+        items = it.get('item', []) if isinstance(it, dict) else []
+        total, page = int(body.get('totalCount') or len(items)), 1
+        while len(items) < total and page < 5:  # 한 쪽에 다 오지 않으면 다음 쪽을 받는다
+            page += 1; q2 = q.replace('pageNo=1', f'pageNo={page}')
+            nxt = (json.loads(raw(f'{u}?{q2}').decode('utf-8')).get('response', {}).get('body', {}).get('items', {}) or {})
+            more = nxt.get('item', []) if isinstance(nxt, dict) else []
+            if not more: break
+            items += more
+        return items
     for e in errs: print('시세 오류', mask(e), '|', explain(e))
     try: raw('https://opendart.fss.or.kr/', tries=1); print('참고: 오픈DART 사이트에는 연결됨')
     except Exception as e: print('참고: 오픈DART 사이트도 연결 안 됨(해외 접속 차단 가능성)', mask(e))
