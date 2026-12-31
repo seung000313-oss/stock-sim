@@ -37,7 +37,7 @@ function room(r, C, S) {
 // 한 층 사무실 그림(3차 디자인). 칠판·화면 글은 실제 상태(S.note, 대표실 수익률)만 쓰고, 없으면 비운다
 function floor2(C, S, T, sky) {
   const people = Object.fromEntries(Object.keys(SHORT).filter((d) => C[d]).map((d) => [d, { name: first(C[d].name), role: SHORT[d], color: C[d].color, chip: S.who[d], go: S.who[d]?.go }])), B = S.boss ?? {};
-  talk = Object.fromEntries(Object.keys(people).filter((d) => !people[d].chip?.t).map((d) => [d, (C[d].hi ?? []).filter((t) => t.length <= 28)])); // 말풍선: 머리 위 표시가 없는 사람의 짧은 인사말
+  talk = Object.fromEntries(Object.keys(people).filter((d) => !people[d].chip?.t && !QUIET.includes(d)).map((d) => [d, (C[d].hi ?? []).filter((t) => t.length <= 28)])); // 말풍선: 머리 위 표시가 없는 사람의 짧은 인사말
   const boards = { ...S.note, boss: `<small>보유 수익률</small><b class="${B.ret > 0 ? 'up' : B.ret < 0 ? 'dn' : ''}">${esc(B.retText ?? '-')}</b>${B.short ? `<small>${esc(B.short)}</small>` : ''}` };
   for (const k of Object.keys(boards)) if (k !== 'boss') boards[k] = boards[k] ? esc(boards[k]) : '';
   return T.floorHtml(ROOMS.map((r) => ({ ...r, chip: S.room[r.id] })), people, boards, T.dir, sky);
@@ -56,7 +56,7 @@ export function officeHtml(C, S = {}, now = Date.now(), theme = 'wood') {
   <div class="owin sky-${sky}${S.weather === 'rain' ? ' rain' : ''}"><canvas class="ocity" width="240" height="60" aria-hidden="true"></canvas>
     <div class="oboard" role="status"><span class="otick">${tick[0]}</span><span class="oclk">${clock}</span><small>${esc(line(h.kr, now))}</small><small>${esc(line(h.us, now))}</small>${S.asof ? `<small class="asof">국내 자료는 ${esc(S.asof)} 종가 기준</small>` : ''}<template class="oticks">${tick.slice(1).map((t) => `<span>${t}</span>`).join('')}</template></div>
     ${S.weather ? `<span class="owx">서울 ${esc(S.weatherText ?? '')} · 날씨 Open-Meteo</span>` : ''}</div>
-  <div class="obody"><aside class="oroster" aria-label="동료">${ids.map((id) => `<button class="oface" data-go="${S.who[id]?.go ?? ROOMS.find((r) => r.desks?.includes(id))?.go ?? 'tales'}" data-who="${id}" style="--c:${C[id].color}"><img src="assets/cast/${id}-3.webp" alt=""><b>${esc(first(C[id].name))}</b>${chip(S.who[id])}</button>`).join('')}</aside>
+  <div class="obody"><aside class="oroster" aria-label="동료">${ids.map((id) => `<button class="oface" data-go="${S.who[id]?.go ?? ROOMS.find((r) => r.desks?.includes(id))?.go ?? 'tales'}" data-who="${id}" style="--c:${C[id].color}"><img src="${FACE[id] ?? `assets/cast/${id}-3.webp`}" alt=""><b>${esc(first(C[id].name))}</b>${chip(S.who[id])}</button>`).join('')}</aside>
     <div class="ofloorw"><div class="ofloor" id="ofloor">${floor2(C, S, T, sky)}</div></div></div>
   <nav class="ozones" aria-label="구역">${[['all', '전체'], ...ROOMS.map((r) => [r.id, r.name])].map(([id, n]) => `<button data-zone-go="${id}"${id === 'all' ? ' class="on"' : ''}>${n}</button>`).join('')}</nav></div>`;
 }
@@ -76,6 +76,8 @@ function city(cv, now, mood) {
   g.fillStyle = '#1b1a3a'; g.fillRect(0, 39, W, 1); for (let x = 30; x < W; x += 60) g.fillRect(x, 40, 1, 2); // 다리
   g.fillStyle = ph === 'night' ? '#2c3a2e' : '#7cbf72'; g.fillRect(0, 52, W, 8);
 }
+const FACE = { serin: 'assets/room/face/serin.webp' }; // 첫 화면 명단은 새 세린 얼굴. 이야기 화면(assets/cast)은 표정 그림이 정해질 때까지 그대로
+const QUIET = ['serin']; // 새 세린 말투는 이야기 화면 그림과 함께 바꾼다. 그때까지 첫 화면 말풍선에서 뺀다
 let wrap = null, timer = 0, still = () => {}, talk = {};
 export function stopOffice() { clearInterval(timer); still(); still = () => {}; wrap = null; }
 export function mountOffice(root, now = Date.now(), mood = '') {

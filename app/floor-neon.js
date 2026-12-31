@@ -6,7 +6,7 @@ function room(r, people, note) {
   const m = NEON.rooms[r.id], [zx, zy] = m.zone, rel = (x, y) => `--x:${x - zx};--y:${y - zy}`;
   const hit = m.seats.map((s, i) => {
     const p = people[s.who] ?? {}, up = i % 2 === 1 && people[m.seats[i - 1].who]?.chip?.t ? 20 : 0;
-    return `<button class="nhit" data-go="${p.go ?? r.go}" data-who="${s.who}" style="${rel(s.x, s.y)};--c:${p.color}" aria-label="${esc(p.name)}, ${esc(p.role)} 담당${p.chip?.t ? `, ${esc(p.chip.full ?? p.chip.t)}` : ''}"><span class="ntag"><b>${esc(p.name)}</b><small>${esc(p.role)}</small></span></button>${p.chip?.t ? `<span class="nchip ${p.chip.tone ?? ''}" style="${rel(s.x, s.y - 96 - up)}">${esc(p.chip.t)}</span>` : ''}`;
+    return `<button class="nhit" data-go="${p.go ?? r.go}" data-who="${s.who}" style="${rel(s.x, s.y)};--c:${p.color}" aria-label="${esc(p.name)}, ${esc(p.role)} 담당${p.chip?.t ? `, ${esc(p.chip.full ?? p.chip.t)}` : ''}"><span class="ntag"><b>${esc(p.name)}</b><small>${esc(p.role)}</small></span></button>${p.chip?.t ? `<span class="nchip ${p.chip.tone ?? ''}" style="${rel(s.x, s.y - 105 + s.top - up)}">${esc(p.chip.t)}</span>` : ''}`;
   }).join('');
   const st = r.chip?.t ? `<i class="${r.chip.tone ?? ''}">${esc(r.chip.t)}</i>` : '';
   const go = m.seats.length ? '' : `<button class="ngo" data-go="${r.go}" aria-label="${esc(r.name)} 들어가기"></button>`;
@@ -15,7 +15,7 @@ function room(r, people, note) {
 export function floorHtml(rooms, people, boards, dir, sky = 'night') { // sky를 미리 받으면 낮에도 그림을 한 번만 받는다
   const [w, h] = NEON.size, seats = Object.values(NEON.rooms).flatMap((m) => m.seats), boss = rooms.find((r) => r.id === 'boss');
   const img = (c, f) => `<img class="${c}" src="${dir}${f}.webp" width="${w}" height="${h}" alt="" decoding="async">`;
-  return `<div class="nfloor" data-dir="${dir}">${img('nbg', `office-${sky}`)}${seats.map((s) => `<img class="nsit" src="${dir}../room/seat/${s.who}.webp" alt="" style="${pos(s.x - s.dx, s.y - 104)}">`).join('')}${img('nfront', `office-front-${sky}`)}
+  return `<div class="nfloor" data-dir="${dir}">${img('nbg', `office-${sky}`)}${seats.map((s) => `<img class="nsit" src="${dir}seat/${s.who}.webp" alt="" data-who="${s.who}" style="${pos(s.x - 64, s.y - 110)}">`).join('')}${img('nfront', `office-front-${sky}`)}
   <div class="nscreen" style="${pos(...NEON.screen)}"><span class="nnote">${[boards.meet, boards.train].filter(Boolean).map((b) => `<small>${b}</small>`).join('')}</span><button class="nret" data-go="${boss?.go ?? 'ledger'}">${boards.boss ?? ''}</button></div>${rooms.map((r) => room(r, people, boards[r.id])).join('')}</div>`;
 }
 // 전광판(.oboard)과 날씨를 벽 큰 화면으로 옮기고, 창밖 시간대(.owin의 sky-*)에 맞는 그림을 고른다
