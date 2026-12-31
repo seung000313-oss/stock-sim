@@ -43,7 +43,7 @@ jobs:
       - name: 사이트 폴더 만들기
         run: |
           mkdir _site
-          cp -r app assets core data icon.svg index.html manifest.json sw.js .nojekyll _site/
+          cp -r app assets core data vendor icon.svg index.html manifest.json sw.js .nojekyll _site/
       - name: 시장 자료 받기
         env:
           DART_API_KEY: ${{ secrets.DART_API_KEY }}
