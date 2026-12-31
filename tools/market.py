@@ -168,6 +168,7 @@ if DART:
     if WARN_OK and dt.date.fromisoformat(wst['from']) > today - dt.timedelta(days=89): wst['from'] = (today - dt.timedelta(days=89)).isoformat()
     keep('warn2.json', wst); log('관리종목 공시 제목', sorted(seen.items(), key=lambda kv: -kv[1])[:12]); warn = {c for c, (d, on) in wst['ev'].items() if on}
     WARN_FROM = wst['from']; log('관리종목', len(warn), '종목, 지정 공시를 본 기간', WARN_FROM, '부터')
+    log('관리종목 지정일', sorted(((store['meta'].get(c) or {}).get('name', c), wst['ev'][c][0]) for c in warn))  # 회사 이름과 지정 공시일만(공개 정보)
     for c in disc: disc[c].sort(key=lambda x: x['date'], reverse=True)
     # 종목코드 → 오픈DART 고유번호(30일마다 새로 받는다)
     codes = load('corp.json', {})
@@ -338,7 +339,7 @@ def index_list():
     for n in IDX_NAMES:
         it = gokr(GOKR_IDX, '지수 시세', numOfRows=60, idxNm=n, beginBasDt=begin)
         if it is None: return []
-        rows = sorted((f"{x['basDt'][:4]}-{x['basDt'][4:6]}-{x['basDt'][6:8]}", num(x.get('clpr'))) for x in it if x.get('basDt') and num(x.get('clpr')))
+        rows = sorted((f"{x['basDt'][:4]}-{x['basDt'][4:6]}-{x['basDt'][6:8]}", fnum(x.get('clpr'))) for x in it if x.get('basDt') and fnum(x.get('clpr')))
         if not rows: log('지수 시세', n, '자료 없음'); continue
         out.append({'n': n, 'last': rows[-1], 'chg1': round(rows[-1][1] / rows[-2][1] - 1, 4) if len(rows) > 1 else None, 'chg20': round(rows[-1][1] / rows[-21][1] - 1, 4) if len(rows) > 20 else None})
     return out
