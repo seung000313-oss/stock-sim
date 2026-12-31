@@ -1,0 +1,55 @@
+name: backtest
+# 과거 자료 검증. 2023-01~2026-12 일봉을 나눠 받아(실행마다 최대 5시간, 받은 만큼 캐시에 쌓음) 다 받으면
+# tools/backtest.mjs로 가상 자동매매와 같은 규칙을 돌리고, 결과 숫자만 data/backtest.json으로 커밋한다. 원자료는 커밋하지 않는다.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '30 11 * * *'   # 매일 20:30(한국 시간). 다 받은 뒤에는 결과가 바뀔 때만 커밋
+permissions:
+  contents: write
+concurrency:
+  group: backtest
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 받은 자료 불러오기
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache/bt
+          key: bt-${{ github.run_id }}
+          restore-keys: bt-
+      - name: 과거 자료 받기
+        id: h
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          DART_API_KEY: ${{ secrets.DART_API_KEY }}
+          CACHE_DIR: .cache
+          BT_BUDGET: '17400'
+        timeout-minutes: 300
+        run: python3 -I -u tools/history.py
+      - name: 받은 자료 저장(실패해도 받은 만큼은 남긴다)
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/bt
+          key: bt-${{ github.run_id }}
+      - name: 검증 돌리기
+        if: steps.h.outputs.left == '0'
+        run: node tools/backtest.mjs .cache/bt data/backtest.json
+      - name: 결과 커밋
+        if: steps.h.outputs.left == '0'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/backtest.json
+          git diff --cached --quiet || (git commit -m "과거 자료 검증 결과 갱신" && git push)
