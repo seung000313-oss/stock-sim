@@ -38,7 +38,7 @@ export function coverage(market) {
   };
   const has = cnt;
   add(has((x) => x.eps != null || x.ni != null || x.bps != null || x.equity != null), 'PER·PBR'); add(has((x) => x.roe != null || (x.ni != null && x.equity)), 'ROE'); add(has((x) => x.debt != null || (x.liab != null && x.equity)), '부채비율');
-  add(has((x) => x.div != null || x.dps != null), '배당수익률(최근 사업보고서 주당 배당금 ÷ 최근 종가)'); add(has((x) => x.major != null), '지배구조(최대주주와 특수관계인 지분율)'); add(has((x) => (x.peers ?? []).length) && !!market.sectors, '경쟁사(같은 업종 회사의 PER·PBR·ROE 중앙값과 견주기)'); add(has((x) => x.fxb), '환율 민감도(원/달러 1% 변화에 대한 주가 반응, 최근 120거래일)'); add(has((x) => x.rateb), '금리 민감도(국고채 3년 금리 변화에 대한 주가 반응, 최근 120거래일)'); add(has((x) => x.sector), '업종'); add(has((x) => (x.disc ?? []).length) > 0, '최근 공시의 성격(증자·전환사채·자사주·계약·실적)'); add(market.haltKnown !== false, market.warnFrom ? `거래정지·관리종목(관리종목은 ${market.warnFrom} 이후 지정 공시로 확인, 그 전 지정분은 빠질 수 있음)` : '거래정지·관리종목');
+  add(has((x) => x.div != null || x.dps != null), '배당수익률(최근 사업보고서 주당 배당금 ÷ 최근 종가)'); add(has((x) => x.major != null), '지배구조(최대주주와 특수관계인 지분율)'); add(has((x) => (x.peers ?? []).length) && !!market.sectors, '경쟁사(같은 업종 회사의 PER·PBR·ROE 중앙값과 견주기)'); add(has((x) => x.fxb), '환율 민감도(원/달러 1% 변화에 대한 주가 반응, 최근 120거래일)'); add(has((x) => x.rateb), '금리 민감도(국고채 3년 금리 변화에 대한 주가 반응, 최근 120거래일)'); add(!!market.index, '시장 지수(코스피·코스닥·코스피 200)'); add(!!market.us, '미국 금리(실효 연방기금금리, 국채 2년·10년)'); add(has((x) => x.sector), '업종'); add(has((x) => (x.disc ?? []).length) > 0, '최근 공시의 성격(증자·전환사채·자사주·계약·실적)'); add(market.haltKnown !== false, market.warnFrom ? `거래정지·관리종목(관리종목은 ${market.warnFrom} 이후 지정 공시로 확인, 그 전 지정분은 빠질 수 있음)` : '거래정지·관리종목');
   return out;
 }
 

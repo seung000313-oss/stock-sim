@@ -9,7 +9,7 @@
 import datetime as dt, io, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request, zipfile
 import xml.etree.ElementTree as ET
 root = sys.argv[1] if len(sys.argv) > 1 else '.'
-DART, GOKR, ECOS = os.environ.get('DART_API_KEY', ''), os.environ.get('DATA_GO_KR_KEY', ''), os.environ.get('ECOS_API_KEY', '')
+DART, GOKR, ECOS, FRED = os.environ.get('DART_API_KEY', ''), os.environ.get('DATA_GO_KR_KEY', ''), os.environ.get('ECOS_API_KEY', ''), os.environ.get('FRED_API_KEY', '')
 if not GOKR: print('DATA_GO_KR_KEY가 없어 건너뜀'); sys.exit(0)
 KEEP, BUDGET, FIN_BUDGET, GOV_BUDGET, CACHE = 130, int(os.environ.get('PRICE_BUDGET', 25 * 60)), 20 * 60, 12 * 60, os.environ.get('CACHE_DIR', f'{root}/.cache')  # 누적본은 Actions 캐시에만 두고 저장소에 넣지 않는다
 os.makedirs(CACHE, exist_ok=True)
@@ -18,7 +18,7 @@ PRICE_API_V3 = PRICE_API.replace('https://', 'http://')  # 실행 환경에서 h
 
 def mask(t):  # 오류를 기록할 때 인증키가 찍히지 않게 가린다(공개 저장소라 실행 기록도 공개된다)
     t = str(t)
-    for k in (GOKR, DART, ECOS):
+    for k in (GOKR, DART, ECOS, FRED):
         if k:
             for v in {k, urllib.parse.quote(k, safe=''), urllib.parse.quote_plus(k)}: t = t.replace(v, '<키>')
     return t
@@ -253,7 +253,21 @@ def series_rate():
     rows = (j.get('StatisticSearch') or {}).get('row', [])
     if not rows: log('금리 응답', mask(json.dumps(j, ensure_ascii=False))[:200])
     return {f"{x['TIME'][:4]}-{x['TIME'][4:6]}-{x['TIME'][6:]}": float(x['DATA_VALUE']) for x in rows if x.get('DATA_VALUE')}
-FX, RATE = series_fx(), series_rate(); log('환율', len(FX), '일, 금리', len(RATE), '일')
+# 미국 금리(FRED, 미국 세인트루이스 연준). 원자료는 미 연준 이사회(H.15). S&P 500·VIX 같은 지수는 저작권 때문에 받지 않는다
+FRED_SERIES = (('DFF', '미국 기준금리(실효 연방기금금리)'), ('DGS2', '미국 국채 2년'), ('DGS10', '미국 국채 10년'))
+FRED_NOTICE = 'This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis.'
+def series_us():
+    if not FRED: log('미국 금리: FRED_API_KEY 비어 있음, 건너뜀'); return []
+    a, out = (today - dt.timedelta(days=60)).isoformat(), []
+    for sid, nm in FRED_SERIES:
+        q = urllib.parse.urlencode({'series_id': sid, 'api_key': FRED, 'file_type': 'json', 'observation_start': a})
+        try: j = get(f'https://api.stlouisfed.org/fred/series/observations?{q}')
+        except Exception as e: log('미국 금리 오류', sid, mask(e)[:160]); continue
+        rows = [(x['date'], float(x['value'])) for x in j.get('observations', []) if x.get('value') not in (None, '', '.')]
+        if rows: out.append({'id': sid, 'n': nm, 'last': rows[-1], 'chg20': round(rows[-1][1] - rows[-21][1], 3) if len(rows) > 20 else None})
+        else: log('미국 금리 응답', sid, mask(json.dumps(j, ensure_ascii=False))[:160])
+    return out
+FX, RATE, US = series_fx(), series_rate(), series_us(); log('환율', len(FX), '일, 금리', len(RATE), '일, 미국 금리', len(US), '개')
 def beta(c, ser, diff=False, n=120):  # 주가 하루 수익률을 환율 변화율(금리는 %p 변화)에 견준 기울기와 상관계수
     px = adjusted(store['px'][c])[-n - 1:]; xs, ys = [], []
     for a, b in zip(px, px[1:]):
@@ -295,7 +309,7 @@ val = lambda c: sum(r[4] * r[5] for r in store['px'][c][-20:]) / max(1, len(stor
 liquid = sorted(codes_all, key=val, reverse=True)[:500]  # 후보는 거래대금 상위 500종목에서만 고른다(휴대폰에서 받을 파일 크기 때문)
 src = '금융위원회 주식시세정보(공공데이터포털, 공공누리 제1유형 출처표시, 전 거래일까지, 분할·병합은 추정 보정)' + (', 금융감독원 오픈DART(공시·재무·업종·배당·최대주주)' if DART else '') + (', 유럽중앙은행 유로 기준환율(원/달러는 교차 계산)' if FX else '') + (', 한국은행 ECOS(국고채 3년)' if RATE else '')
 fxl = sorted(FX.items()); rtl = sorted(RATE.items())
-head = {'asof': store['days'][-1], 'sample': False, 'source': src, 'sectors': SEC, 'govKnown': bool(DART), 'fx': {'src': '유럽중앙은행 유로 기준환율로 계산한 원/달러(교차환율, Frankfurter 경유)', 'last': fxl[-1], 'chg20': round(fxl[-1][1] / fxl[-21][1] - 1, 4) if len(fxl) > 21 else None} if fxl else None, 'rate': {'src': '한국은행 ECOS 국고채 3년', 'last': rtl[-1], 'chg20': round(rtl[-1][1] - rtl[-21][1], 3) if len(rtl) > 21 else None} if rtl else None, 'discKnown': bool(DART), 'haltKnown': bool(DART) and WARN_OK, 'warnFrom': WARN_FROM if DART else None}
+head = {'asof': store['days'][-1], 'sample': False, 'source': src, 'sectors': SEC, 'govKnown': bool(DART), 'fx': {'src': '유럽중앙은행 유로 기준환율로 계산한 원/달러(교차환율, Frankfurter 경유)', 'last': fxl[-1], 'chg20': round(fxl[-1][1] / fxl[-21][1] - 1, 4) if len(fxl) > 21 else None} if fxl else None, 'rate': {'src': '한국은행 ECOS 국고채 3년', 'last': rtl[-1], 'chg20': round(rtl[-1][1] - rtl[-21][1], 3) if len(rtl) > 21 else None} if rtl else None, 'us': {'src': 'FRED, Federal Reserve Bank of St. Louis(원자료: 미 연준 이사회 H.15)', 'notice': FRED_NOTICE, 'list': US} if US else None, 'discKnown': bool(DART), 'haltKnown': bool(DART) and WARN_OK, 'warnFrom': WARN_FROM if DART else None}
 os.makedirs(f'{root}/data/market/s', exist_ok=True)
 for c in codes_all:  # 보유·관심 종목은 화면이 이 파일을 종목별로 따로 받는다. 어떤 종목을 받는지는 저장소에 남지 않는다
     json.dump({**head, 'stock': stock(c, 130)}, open(f'{root}/data/market/s/{c}.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))

@@ -44,7 +44,7 @@ const badge = (t, k = '') => `<span class="tag ${k}">${t}</span>`;
 
 export function advise(LG) {
   if (!M) { loadMarket(); return '<p class="adv-wait src">시장 자료를 불러오는 중이에요.</p>'; }
-  const P = LG.profile, head = `<section class="adv-head">${M.sample ? `<p class="adv-sample">${icon('flag')}지금 보이는 종목은 모두 지어낸 예시예요. 실제 추천이 아니에요. 공시·시세 인증키를 저장소에 넣으면 실제 시장 자료로 바뀌어요.</p>` : ''}<p class="src">자료 기준일 ${esc(M.asof)} · ${esc(M.source ?? '')} · 모든 제안은 과거 자료로 검증하기 전이라 틀릴 수 있어요. 사고팔지는 승현 님이 정해요.</p></section>`;
+  const P = LG.profile, head = `<section class="adv-head">${M.sample ? `<p class="adv-sample">${icon('flag')}지금 보이는 종목은 모두 지어낸 예시예요. 실제 추천이 아니에요. 공시·시세 인증키를 저장소에 넣으면 실제 시장 자료로 바뀌어요.</p>` : ''}<p class="src">자료 기준일 ${esc(M.asof)} · ${esc(M.source ?? '')}${M.us ? ` · 미국 금리: ${esc(M.us.src)}. ${esc(M.us.notice)}` : ''} · 모든 제안은 과거 자료로 검증하기 전이라 틀릴 수 있어요. 사고팔지는 승현 님이 정해요.</p></section>`;
   const form = `<details class="lform"${P ? '' : ' open'}><summary>내 돈 상황(이 기기에만 저장)</summary><p>이 두 값은 승현 님만 알 수 있어서 직접 넣어요.</p><div class="grid">${fld('apcap', '총 투자금(원)', P?.capital ?? '')}${fld('aploss', '감당할 수 있는 최대 손실(원)', P?.maxLoss ?? '')}</div><button class="btn pri" data-act="apsave">저장하고 제안 받기</button></details>`;
   if (!P) return head + form + vars();
   const R = A.suggestRules(P, M), S = A.screen(base(), R), mine = new Set([...LG.holdings.map((h) => h.code), ...LG.watch.map((w) => w.code), ...L.positions(LG.journal, false).map((p) => p.code)]);
