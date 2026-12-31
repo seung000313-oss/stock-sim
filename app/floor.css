@@ -1,5 +1,5 @@
 /* 첫 화면 사무실 그림. 도트 하나 = 화면 1칸(--k:1) */
-.rfloor{position:relative;display:grid;grid-template-rows:minmax(var(--rh,240px),1.15fr) 44px minmax(var(--rh,240px),1fr);min-width:1108px;height:100%;padding-bottom:14px;background:url(../assets/room/floor.webp) 0 100%/192px 96px;image-rendering:pixelated}
+.rfloor{position:relative;display:grid;grid-template-rows:minmax(var(--rh,240px),1fr) 44px minmax(var(--rh,240px),1fr);min-width:1108px;height:100%;padding-bottom:14px;background:url(../assets/room/floor.webp) 0 100%/192px 96px;image-rendering:pixelated}
 .rrow{display:flex;min-height:0}.rrow.up{background:url(../assets/room/wall.webp) 0 calc(100% - 80px)/80px 320px repeat-x}.rrow.down{gap:0 8px}
 .rglass{flex:0 0 12px;margin:0 -2px;z-index:2;background:url(../assets/room/glass.webp) 0 100%/12px 320px no-repeat}
 /* 복도는 벽 없이 같은 바닥 위에 깔린 러너로만 보인다 */
@@ -31,7 +31,7 @@
 /* 휴대폰은 세로로 길지 않게 한 층을 옆으로 밀어 본다 */
 .ofloorw{isolation:isolate;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none;background:#a89283}.ofloorw::-webkit-scrollbar{display:none}
 .ofloor{display:block;padding:0;height:100%}
-.ofloorw{height:calc(var(--rh)*2 + 58px)}.obody{--rh:clamp(240px,calc((100svh - 313px - max(0px, env(safe-area-inset-bottom) - 22px))/2),320px)} /* 313px: 머리말 56 + 창 128 + 복도 58 + 단추 줄 71 */
+.ofloorw{height:calc(var(--rh)*2 + 58px)}.obody{--rh:clamp(240px,calc((100svh - 313px - max(0px, env(safe-area-inset-bottom) - 22px))/2),313px)} /* 313px: 머리말 56 + 창 128 + 복도 58 + 단추 줄 71 */
 /* 창밖: 도시 그림 위에 창틀을 덮는다 */
 .owin{height:128px;image-rendering:pixelated;border-bottom-width:0;background:var(--sky,#8fc0de) var(--city) calc(50% + var(--sx,0px)) 100%/960px 190px repeat-x}
 .owin .ocity{display:none}.owin::after{background:url(../assets/room/window.webp) calc(50% + var(--sx,0px)*2.857) 100%/240px 190px repeat-x;opacity:1}
@@ -41,8 +41,8 @@
 @media (max-width:899px){.oboard{top:6px;padding:4px 10px 5px;gap:0 8px}.oboard small{font-size:.75rem;line-height:1.4}.oboard .asof{display:none}.otick{flex-wrap:nowrap;white-space:nowrap;min-width:0;overflow:hidden}.otick b,.otick i{flex:none}.otick em{min-width:0;overflow:hidden;text-overflow:ellipsis}.oclk{flex:none}.otick b,.otick em{font-size:.9375rem}.otick i{font-size:.75rem}.oclk{font-size:1.0625rem;white-space:nowrap}}
 @media (min-width:900px){
   /* 화면 높이에 맞춰 창과 방을 줄인다. 더 낮으면 세로로 밀리고 단추 줄은 아래에 붙어 있다. --top: 사이트 머리말 높이 */
-  .office{--wh:clamp(124px,calc(100vh - var(--top) - 670px),176px)}
-  .owin{height:var(--wh)}.obody{--rh:240px;height:max(560px,calc(100vh - var(--top) - var(--wh) - 74px))}
+  .office{--wh:clamp(124px,calc(100vh - var(--top) - 758px),300px)} /* 758 = 방 684 + 단추 줄 74. 남는 높이는 창밖이 받는다 */
+  .owin{height:var(--wh)}.obody{--rh:240px;height:clamp(560px,calc(100vh - var(--top) - var(--wh) - 74px),684px)} /* 방 한 줄이 313px를 넘으면 천장 조명이 떠 보인다(디자인 스레드 12-31) */
   .oboard{top:8px;padding-block:5px 6px}.ozones{position:sticky;bottom:0;padding-block:6px}.ofloorw{height:100%}
   .oroster{background:#5b3638}.oface b{color:#fff4dc}.oface img{background:#a8b0c4}
   .rart.wide .rsign small{display:inline}
