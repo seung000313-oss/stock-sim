@@ -299,9 +299,23 @@ head = {'asof': store['days'][-1], 'sample': False, 'source': src, 'sectors': SE
 os.makedirs(f'{root}/data/market/s', exist_ok=True)
 for c in codes_all:  # 보유·관심 종목은 화면이 이 파일을 종목별로 따로 받는다. 어떤 종목을 받는지는 저장소에 남지 않는다
     json.dump({**head, 'stock': stock(c, 130)}, open(f'{root}/data/market/s/{c}.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+# ETF 시세(금융위원회_증권상품시세정보, 공공누리 제1유형). 같은 공공데이터포털 키로 되지만 이 자료는 따로 활용 신청을 해야 한다
+def etf_list():
+    for d in store['days'][::-1][:3]:
+        q = urllib.parse.urlencode({'serviceKey': GOKR, 'resultType': 'json', 'numOfRows': 2000, 'pageNo': 1, 'basDt': d.replace('-', '')}, safe='%')
+        try: b = raw(f'https://apis.data.go.kr/1160100/GetSecuritiesProductInfoService_V2/getETFPriceInfo_V2?{q}').decode('utf-8', 'replace')
+        except Exception as e: log('ETF 시세 오류', mask(e)[:200]); return []
+        try: j = json.loads(b)
+        except ValueError: log('ETF 시세 응답', mask(b[:200])); return []
+        h = j.get('response', {}).get('header', {})
+        if h.get('resultCode') not in (None, '00') or 'OpenAPI_ServiceResponse' in j: log('ETF 시세 응답', mask(json.dumps(j, ensure_ascii=False))[:200]); return []
+        it = (j.get('response', {}).get('body', {}).get('items') or {}); it = it.get('item', []) if isinstance(it, dict) else []
+        if it: return [[x['srtnCd'], x['itmsNm'].strip(), 'ETF', 'ETF', num(x.get('clpr')), d] for x in it if x.get('srtnCd') and x.get('itmsNm')]
+    return []
+ETF = etf_list(); log('ETF', len(ETF), '종목')
 # 종목명 자동완성용 목록: [코드, 이름, 시장, 업종, 최근 종가, 날짜]. 시장 칸은 나중에 미국 주식(NASDAQ 등)이 붙어도 같은 모양으로 쓴다
 names = [[c, store['meta'][c]['name'], store['meta'][c]['market'], (sector.get(c) or {}).get('s'), store['px'][c][-1][4], store['px'][c][-1][0]] for c in codes_all]
-json.dump({'asof': head['asof'], 'currency': 'KRW', 'list': names}, open(f'{root}/data/market/names.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+json.dump({'asof': head['asof'], 'currency': 'KRW', 'etf': bool(ETF), 'list': names + [e for e in ETF if e[0] not in store['meta']]}, open(f'{root}/data/market/names.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 out = {**head, 'stocks': [stock(c, 65) for c in liquid]}
 json.dump(out, open(f'{root}/data/market/latest.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 print('latest', out['asof'], len(liquid), 'candidates,', len(codes_all), 'stock files,', sum(len(v) for v in disc.values()), 'disclosures,', sum(1 for v in fin.values() if v.get('c') or v.get('o')), 'financials')
