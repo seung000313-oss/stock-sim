@@ -136,3 +136,6 @@ export function officeState({ LG, M, log = {}, joined = [], next = '', fresh = 0
   const mood = !st.length || M.sample ? '' : up / st.length > 0.6 ? 'up' : dn / st.length > 0.6 ? 'down' : '';
   return { who, room, note, boss, tick, mood, joined, asof: M && !M.sample ? md(M.asof) : '' };
 }
+// 방 안 화면 틀(roomframe.js)이 쓰는 인물 표와 지금 시간대
+export const peopleOf = (C = {}) => Object.fromEntries(Object.keys(SHORT).filter((d) => C[d]).map((d) => [d, { name: first(C[d].name), role: SHORT[d], color: C[d].color }]));
+export const skyNow = () => skyOf(Date.now());

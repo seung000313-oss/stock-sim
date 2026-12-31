@@ -22,7 +22,8 @@ import { sfx, setSound, unlock, onSfx } from './audio.js';
 import { setFx } from './fx.js';
 import { music, setMusic, duck, playing } from './bgm.js';
 import * as LD from './ledger.js';
-import { officeHtml, mountOffice, stopOffice, officeState } from './office.js';
+import { officeHtml, mountOffice, stopOffice, officeState, ROOMS, peopleOf, skyNow } from './office.js';
+import { watchRooms } from './roomframe.js';
 import { themeOf, pickerHtml } from './themes.js';
 const THEME = 'stock-sim:theme'; // 첫 화면 테마는 이 기기에만 둔다(저장 링크에 넣지 않는다)
 const theme = () => { try { return themeOf(localStorage.getItem(THEME)).id; } catch { return 'wood'; } };
@@ -34,6 +35,7 @@ document.documentElement.classList.toggle('app', navigator.standalone === true |
 const keep = () => { DB.keep(S); }, seed = () => SEED ?? crypto.getRandomValues(new Uint32Array(1))[0], TUNE = { story: null, taleend: null, clear: 'home', join: 'home', end: 'home', route: 'work', rested: 'work', report: null, again: null, act: 'tense', scene: null, fallen: 'tense', travel: 'calm' }, phase = (p) => { document.body.dataset.phase = p; if (TUNE[p] === null) return; if (p === 'play' || p === 'brief') return music(at === 'run' && ['boss', 'risk', 'crisis'].includes(S.run?.node?.kind) ? 'hard' : 'work'); music(TUNE[p] ?? 'home'); }, toTop = () => { app.scrollTop = 0; };
 const LEGAL = ['개인 투자 공부와 기록을 위해 만든 비공식 도구입니다. 어떤 증권사, 거래소, 정부 기관과도 제휴하거나 승인을 받지 않았습니다.', '투자 권유가 아닙니다. 매매를 실행하거나 종목을 추천하지 않고, 판단과 책임은 사용자에게 있습니다. 세율, 거래 시간 같은 제도는 바뀔 수 있으니 문제와 화면에 적힌 기준일과 출처를 확인하십시오.', '등장인물의 이름과 이야기는 새로 지었습니다. 실존 인물이 아닙니다. 훈련 문제의 사례 기업은 이름을 가리고, 결과를 공개할 때만 이름을 보입니다.', '장부(보유, 관심, 일지, 규칙)와 학습 기록은 이 기기의 브라우저에만 저장되고 외부로 보내지 않습니다. 이어하기 링크에는 학습 기록만 들어 있습니다. 글꼴: Pretendard, Galmuri (SIL OFL 1.1).'];
 
+watchRooms(app, () => ({ at, theme: theme(), sky: skyNow(), rooms: ROOMS, people: peopleOf(D.cast) }));
 // 화면 이동. at은 지금 화면, trail은 지나온 화면이다
 const FIND = { menu: K.menu, rules: U.rules, train: U.train, dex: K.dex, wrong: K.wrong, people: K.people, stat: K.stat, load: K.load, set: K.settings, con: K.concept, who: K.person, tales: T.list, theme: () => { top('<h1>첫 화면 테마</h1>'); return pickerHtml(theme()); }, ledger: LD.ledger, check: LD.check, paper: LD.paper, review: LD.review, today: LD.today_ };
 function render() {

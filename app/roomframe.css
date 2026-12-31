@@ -1,0 +1,54 @@
+/* 방 안 화면 틀. #frame에 rf, rf-wood | rf-neon이 붙었을 때만 쓴다 */
+.rf-wood{--wall:#6b4540;--bar:#5b3638;--sheet:#f8f1e4;--trim:#c39262;--soft:#efe2cb}
+.rf-neon{--wall:#2b2935;--bar:#34313f;--sheet:#eceef6;--trim:#8fa4e8;--soft:#dbe0f2}
+.rf,.rf-hub{--bg:var(--sheet)}
+.rf #top,.rf-hub #top{background:var(--bar);color:#fff4dc}.rf #top button:active,.rf-hub #top button:active,.rf #top .vil:active{background:#ffffff24}
+.rf #app{background:var(--wall)}
+/* 글과 표는 늘 밝은 단색 종이 위에 둔다 */
+.rf .page{min-height:0;margin:12px auto 16px;width:calc(100% - 20px);padding:12px 12px 24px;background:var(--sheet);box-shadow:0 0 0 2px var(--trim),0 0 0 5px var(--ink)}
+.rf .tab.on{box-shadow:var(--box),inset 0 0 0 2px var(--trim)}.rf .tab:not(.on){background:var(--soft)}
+.rf .lform>summary{margin:-12px -14px;padding:12px 14px;background:var(--soft)}.rf .lform[open]>summary{margin-bottom:12px;border-bottom:2px solid var(--ink)}
+.rf .ltab thead th{background:var(--soft)}
+.rf #top{--red:#ff8b86;--blue:#a9beff;--sub:#dcd6e6;--line2:#fff6} /* 어두운 막대 위의 하트와 표시가 보이게 */
+.rf:not(.rf-lite) .foot{bottom:var(--zb,71px)}
+body[data-phase] .rf #ttl h1{font-family:var(--head)}
+.rf #app{overflow-anchor:none}
+@media (max-width:899px){.rf #app{display:flex;flex-direction:column}.rf #app>*{flex:none}.rf #app>.play,.rf #app>.tale,.rf #app>.cs{flex:1 0 auto}.rf #app>.home{width:100%}.rf .rzones{margin-top:auto}}
+.rf .play{background:var(--sheet)} /* 문제와 보기 글은 늘 밝은 바탕에 */
+.rf .page input:not([type=checkbox]),.rf .page select,.rf .page textarea{max-width:100%;min-width:0}
+/* 방 풍경 */
+.rscene{position:relative;overflow:hidden;height:178px;border-bottom:3px solid var(--ink);box-shadow:0 2px 0 var(--trim),0 5px 0 var(--ink);pointer-events:none;image-rendering:pixelated}
+.rs-wood{background:url(../assets/room/wall.webp) 0 calc(100% + 52px)/80px 320px repeat-x}
+.rs-wood .owin{display:none}.rs-wood .rfloor{position:absolute;inset:0;display:block;min-width:0;height:100%;padding:0;background:url(../assets/room/floor.webp) 0 100%/192px 96px;clip-path:none;background:none}
+.rs-wood::before{content:"";position:absolute;inset:auto 0 0;height:52px;background:url(../assets/room/floor.webp) 0 0/192px 96px}
+.rscene .rart{position:absolute!important;inset:0;width:100%}.rscene .rin{bottom:-28px}.rscene .rsign,.rscene .rart .rboard{display:none}.rscene .rgo{height:100%}
+.rs-neon{background:#26232e}.rsn{position:absolute;left:clamp(100% - 1198px,50% - var(--fx)*1px,0px);top:calc(100% - var(--fy)*1px);width:1200px;height:771px}
+.rsn .nfloor{overflow:visible}.rsn .nsign,.rsn .nchip,.rsn .nscreen{display:none}.rs-neon{--k:1!important}
+.rsn .ntag{display:none}.rsr-hold .n-hold .ntag{display:flex}.rsr-study .n-study .ntag{display:flex}.rsr-news .n-news .ntag{display:flex}.rsr-paper .n-paper .ntag{display:flex}
+.rf .lsum b{white-space:nowrap}
+.rf .rzones{position:sticky;bottom:0;z-index:5;background:var(--bar)}
+.rs-wood.rsr-train .rin{bottom:-6px}
+/* 훈련실: 지도는 책상 위 모형처럼 보이게 바탕만 바꾼다 */
+.rf .home{min-height:0;background:var(--sheet)}.rf-wood .home .land{background:#c9a27a repeating-linear-gradient(0deg,#0000 0 30px,#7a4a3a40 30px 32px)}.rf-neon .home .land{background:#2a3358 linear-gradient(#7f97e02e 1px,#0000 1px) 0 0/24px 24px;background-image:linear-gradient(#7f97e02e 1px,#0000 1px),linear-gradient(90deg,#7f97e02e 1px,#0000 1px)}
+@media (min-width:900px){
+  .rf:not(.rf-lite) #app{display:grid;grid-template-columns:clamp(340px,29vw,480px) minmax(0,1fr);grid-template-rows:1fr auto;align-items:start}
+  .rscene,.rsr-train{position:sticky;top:0;grid-row:1;height:calc(100vh - var(--top) - 71px);border:0;border-right:3px solid var(--ink);box-shadow:2px 0 0 var(--trim),5px 0 0 var(--ink)}
+  .rf .page{max-width:860px;margin:18px auto 24px;padding:16px 20px 28px;width:calc(100% - 48px)}
+  .rf .rzones{grid-column:1/-1;justify-content:flex-end}
+  .rs-wood{background:none}.rs-wood::before{display:none}.rs-wood .owin{display:block;height:calc(100% - 436px);min-height:90px;border:0;border-bottom:3px solid var(--ink)}
+  .rs-wood .rfloor{inset:auto 0 0;height:436px;background:url(../assets/room/wall.webp) 0 -4px/80px 320px repeat-x,url(../assets/room/floor.webp) 0 100%/192px 96px}
+  .rs-wood .rfloor::after{content:"";position:absolute;left:0;right:0;bottom:56px;height:24px;background:url(../assets/room/runner.webp) 0 0/84px 24px repeat-x}
+  .rs-wood .rin,.rs-wood.rsr-train .rin{bottom:120px}
+  .rsn{top:auto;bottom:0}
+  .rf .home{align-self:stretch;min-height:calc(100vh - var(--top) - 71px)}
+}
+@media (min-width:900px) and (max-width:1279px){.rf .home{grid-template-columns:minmax(0,1fr) 280px}}
+@media (max-width:759px){.rscene.rsr-train{height:118px}.rscene.rs-wood.rsr-train{height:148px}.rs-wood.rsr-train .rin{bottom:-52px}.rf .home .land .mapw{margin-block:-46px -8px}.rf .home .sky{display:none}}
+@media (min-width:900px) and (min-height:860px){.rscene.rscene{zoom:1.25;height:calc((100vh - var(--top) - 71px)/1.25)}}
+@media (min-width:900px) and (min-height:1200px){.rscene.rscene{zoom:1.7;height:calc((100vh - var(--top) - 71px)/1.7)}}
+@media (min-width:1600px) and (min-height:1000px) and (max-height:1199px){.rscene.rs-wood.rs-wood{zoom:1.4;height:calc((100vh - var(--top) - 71px)/1.4)}}
+/* 좁은 화면: 큰 금액이 칸을 넘지 않게 칸 너비를 글자에 맞추고, 모자라면 다음 줄로 넘긴다 */
+@media (max-width:759px){.rf .lsum{display:flex;flex-wrap:wrap;gap:6px}.rf .lsum div{flex:1 1 auto;padding:10px 8px}}
+@media (min-width:1800px) and (min-height:1200px){.rf:not(.rf-lite) #app{grid-template-columns:620px minmax(0,1fr)}}
+/* 매수 전 점검 목록이 게임의 빨간 도장 모양(.big)을 물려받아 기울던 것을 되돌린다 */
+.ck.big{position:static;translate:none;rotate:none;padding:0;border:0;color:inherit;background:none;font:inherit;white-space:normal;z-index:auto}

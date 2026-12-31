@@ -28,7 +28,7 @@ const flagList = (f) => (f.length ? `<ul class="flags">${f.map((x) => `<li class
 
 // 장부 타워
 export function ledger(D, S, v = 'advise') {
-  top('<h1>장부 타워</h1>'); return `${ret()}${tabs(v)}${v === 'advise' ? advise(LG) : ({ hold, watch, log, rules })[v]?.() ?? hold()}`;
+  top('<h1>장부실</h1>'); return `${ret()}${tabs(v)}${v === 'advise' ? advise(LG) : ({ hold, watch, log, rules })[v]?.() ?? hold()}`;
 }
 function ret() { // 보유 종목 전체 수익률. 시세가 있는 종목만으로 계산하고 몇 종목 기준인지 적는다
   if (!LG.holdings.length) return ''; const V = L.view(LG), has = V.rows.filter((r) => r.price), cost = has.reduce((a, r) => a + r.avg * r.qty, 0), val = has.reduce((a, r) => a + r.price * r.qty, 0);
@@ -90,7 +90,7 @@ export function check(D, S, code = '') {
 // 모의 매매소
 let pre = {};
 export function paper() {
-  top('<h1>모의 매매소</h1>'); const V = L.view(LG, 'paper'), T = L.trips(LG.journal, true), st = L.stats(T, LG.paper.start), ret = V.total / LG.paper.start - 1;
+  top('<h1>모의 매매석</h1>'); const V = L.view(LG, 'paper'), T = L.trips(LG.journal, true), st = L.stats(T, LG.paper.start), ret = V.total / LG.paper.start - 1;
   return `<section class="lsum"><div><small>모의 평가액</small><b>${won(V.total)}원</b></div><div><small>현금</small><b>${won(V.cash)}원</b></div><div><small>수익률</small><b class="${ret > 0 ? 'up' : ret < 0 ? 'dn' : ''}">${pct(ret)}</b></div></section>
   ${flagList(L.flags(LG, V))}
   ${V.rows.length ? `<ul class="cards">${V.rows.map((r) => `<li class="lcard"><h3>${esc(r.name)} <small>${esc(r.code)}</small></h3><p>${won(r.qty)}주 · 평균 ${won(r.avg)}원 · 시세 ${r.price ? `${won(r.price)}원(${esc(r.asof)})` : '미입력'} · ${pct(r.pl)}</p><p class="src">손절 ${won(r.stop)} · 목표 ${won(r.target)}</p><div class="row">${field(`sp_${esc(r.code)}`, '매도가(원)', r.price ?? '', 'number')}<button class="btn sm" data-act="psell" data-code="${esc(r.code)}" data-name="${esc(r.name)}" data-qty="${r.qty}">전량 매도</button></div></li>`).join('')}</ul>` : ''}
@@ -102,7 +102,7 @@ const statRows = (s) => `<dl class="nums">${[['매매', `${s.n}번`], ['승률',
 
 // 복기실
 export function review() {
-  top('<h1>복기실</h1>'); const todo = L.unreviewed(LG), done = [...LG.reviews].reverse(), R = L.stats(L.trips(LG.journal, false)), P = L.stats(L.trips(LG.journal, true), LG.paper.start), miss = [...LG.rules.check, ...LG.rules.added];
+  top('<h1>회의실</h1>'); const todo = L.unreviewed(LG), done = [...LG.reviews].reverse(), R = L.stats(L.trips(LG.journal, false)), P = L.stats(L.trips(LG.journal, true), LG.paper.start), miss = [...LG.rules.check, ...LG.rules.added];
   return `${todo.length ? `<h2 class="sh">복기할 매매 ${todo.length}</h2>${todo.map((t) => `<section class="lcard rv"><h3><span class="tag ${t.paper ? 'paper' : 'real'}">${t.paper ? '모의' : '실제'}</span>${esc(t.name)} <small>${esc(t.start)} ~ ${esc(t.end)}</small></h3><p>${won(t.entry)}원 → ${won(t.exit)}원 · ${pct(t.ret)} · ${won(t.pnl)}원${t.r !== null ? ` · ${t.r.toFixed(2)}R` : ''}</p>${t.why ? `<p class="src">처음 근거: ${esc(t.why)}</p>` : ''}
     <div class="grid"><label class="fld"><span>처음 근거가 맞았나</span><select id="rv_th_${t.id}"><option value="1">맞았다</option><option value="0">틀렸다</option><option value="2">아직 모른다</option></select></label><label class="fld"><span>내 규칙을 지켰나</span><select id="rv_ru_${t.id}"><option value="1">지켰다</option><option value="0">어겼다</option></select></label><label class="fld"><span>어디서 끝났나</span><select id="rv_ex_${t.id}"><option value="stop">손절가</option><option value="target">목표가</option><option value="other">그 밖</option></select></label></div>
     <p class="src">다시 보니 놓친 신호</p><ul class="ck">${miss.map((c, i) => `<li><label><input type="checkbox" data-rvm="${t.id}" value="${esc(c.c ?? '')}"> ${esc(c.t)}</label></li>`).join('')}</ul><label class="fld wide"><span>다음에 바꿀 한 가지</span><input id="rv_ch_${t.id}"></label><button class="btn pri" data-act="rvsave" data-id="${t.id}">복기 저장</button></section>`).join('')}` : '<p class="empty">복기할 매매가 없어요. 매매가 끝나면(보유 수량이 0이 되면) 여기에 나와요.</p>'}
@@ -113,9 +113,9 @@ export function review() {
 // 오늘 게시판
 export function today_(D, S) {
   top('<h1>오늘 게시판</h1>'); const real = L.flags(LG, L.view(LG)), pap = L.flags(LG, L.view(LG, 'paper')), todo = L.unreviewed(LG), rep = L.repeats(LG), name = (c) => D.zones.flatMap((z) => z.concepts).find((x) => x.id === c)?.name ?? c;
-  return `<section class="lform"><h2 class="sh">내 장부</h2>${flagList(real)}<button class="btn sm" data-go="ledger:hold">장부 타워로</button></section>
-  <section class="lform"><h2 class="sh">모의 계좌</h2>${flagList(pap)}<button class="btn sm" data-go="paper">모의 매매소로</button></section>
-  <section class="lform"><h2 class="sh">복기</h2><p>${todo.length ? `복기할 매매가 ${todo.length}개 있어요.` : '밀린 복기가 없어요.'}</p>${todo.length ? '<button class="btn sm" data-go="review">복기실로</button>' : ''}</section>
+  return `<section class="lform"><h2 class="sh">내 장부</h2>${flagList(real)}<button class="btn sm" data-go="ledger:hold">장부실로</button></section>
+  <section class="lform"><h2 class="sh">모의 계좌</h2>${flagList(pap)}<button class="btn sm" data-go="paper">모의 매매석으로</button></section>
+  <section class="lform"><h2 class="sh">복기</h2><p>${todo.length ? `복기할 매매가 ${todo.length}개 있어요.` : '밀린 복기가 없어요.'}</p>${todo.length ? '<button class="btn sm" data-go="review">회의실로</button>' : ''}</section>
   <section class="lform"><h2 class="sh">오늘의 훈련</h2>${rep.length ? `<p>복기에서 두 번 이상 놓친 개념이에요.</p><div class="row">${rep.slice(0, 3).map((c) => `<button class="btn sm pri" data-drill="${esc(c)}">${esc(name(c))}</button>`).join('')}</div>` : '<p>반복된 실수가 아직 없어요. 훈련장에서 다음 구역을 이어 가요.</p>'}<button class="btn sm" data-go="home">훈련장으로</button></section>
   <section class="lform"><h2 class="sh">관심 종목 새 공시</h2><p>공시 자동 확인은 저장소에 DART 인증키를 넣은 뒤 켜져요. 지금은 관심 종목 ${LG.watch.length}개의 조건만 보여요.</p>${LG.watch.filter((w) => w.cond).map((w) => `<p class="lcond">${esc(w.name)}: ${esc(w.cond)}</p>`).join('')}</section>`;
 }
@@ -156,7 +156,7 @@ export function acts({ render, go }) {
     ckreal(b) { go('ledger:log'); setTimeout(() => { const s = score(); if ($('#jcode')) { $('#jcode').value = b.dataset.code; $('#jname').value = b.dataset.name; $('#jscore').value = s; $('details.lform').open = true; } }, 0); },
     psize() { const eq = L.paperEquity(LG), s = L.size({ equity: eq, riskPct: LG.rules.riskPct, entry: Number(val('oprice')), stop: Number(val('ostop')), maxWeight: LG.rules.maxWeight }); if (!s) return void ($('#omsg').textContent = '종가와 그보다 낮은 손절가를 먼저 넣어 주세요.'); $('#oqty').value = s.shares; $('#omsg').textContent = `내 규칙(위험 ${LG.rules.riskPct}%, 비중 ${LG.rules.maxWeight}%)으로 ${won(s.shares)}주, ${won(s.amount)}원이에요.`; },
     pbuy() { const o = { side: 'buy', name: val('oname'), code: val('ocode') || val('oname'), market: val('omkt'), price: val('oprice'), date: val('odate'), qty: val('oqty'), stop: val('ostop'), target: val('otarget'), why: val('owhy'), score: val('oscore') }, r = L.order(LG, o, today()); if (r.err) return void ($('#omsg').textContent = r.err); LG = { ...r.L, prices: { ...r.L.prices, [o.code]: { p: Number(o.price), d: o.date || today() } } }; pre = {}; back(r.j.warn.length ? `모의 매수 완료. ${r.j.warn.join(' / ')}` : '모의 매수 완료'); },
-    psell(b) { const c = b.dataset.code, p = Number(val(`sp_${c}`)), r = L.order(LG, { side: 'sell', code: c, name: b.dataset.name, price: p, qty: b.dataset.qty }, today()); if (r.err) return toast(r.err); LG = { ...r.L, prices: { ...r.L.prices, [c]: { p, d: today() } } }; back('모의 매도 완료. 복기실에 복기할 매매가 생겼어요'); },
+    psell(b) { const c = b.dataset.code, p = Number(val(`sp_${c}`)), r = L.order(LG, { side: 'sell', code: c, name: b.dataset.name, price: p, qty: b.dataset.qty }, today()); if (r.err) return toast(r.err); LG = { ...r.L, prices: { ...r.L.prices, [c]: { p, d: today() } } }; back('모의 매도 완료. 회의실에 복기할 매매가 생겼어요'); },
     preset(b) { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = '한 번 더 누르면 모의 기록이 모두 지워져요'; return; } LG = { ...LG, journal: LG.journal.filter((j) => !j.paper), reviews: LG.reviews.filter((r) => !r.paper), paper: { start: 10_000_000, cash: 10_000_000 } }; back('모의 계좌를 처음으로 돌렸어요'); },
     rvsave(b) { const id = b.dataset.id, t = L.unreviewed(LG).find((x) => x.id === id); if (!t) return; const miss = [...document.querySelectorAll(`[data-rvm="${id}"]:checked`)].map((e) => e.value).filter(Boolean); LG = { ...LG, reviews: [...LG.reviews, { id, name: t.name, paper: t.paper, date: today(), thesis: Number(val(`rv_th_${id}`)), rule: val(`rv_ru_${id}`) === '1', exit: val(`rv_ex_${id}`), miss, change: val(`rv_ch_${id}`) }] }; back('복기를 저장했어요'); },
   };
