@@ -38,7 +38,7 @@
 .owin.sky-day{--sky:#8fc0de;--city:url(../assets/room/city-day.webp)}.owin.sky-dusk{--sky:#6a5a8c;--city:url(../assets/room/city-dusk.webp)}.owin.sky-night{--sky:#1f2748;--city:url(../assets/room/city-night.webp)}
 /* 아래 구역 단추도 방 표지판과 같은 모양 */
 .ozones{background:#5b3638;border-top-color:#1b1a3a;gap:10px}.ozones button{background:#1b1a3a;color:#fff4dc;box-shadow:0 0 0 2px #c39262,0 0 0 4px #1b1a3a;margin:4px 2px}.ozones button.on{background:var(--yel);color:#1b1a3a}
-@media (max-width:899px){.oboard{top:6px;padding:4px 10px 5px;gap:0 8px}.oboard small{font-size:.75rem;line-height:1.4}.oboard .asof{display:none}.otick{flex-wrap:nowrap;white-space:nowrap}.otick b,.otick em{font-size:.9375rem}.otick i{font-size:.75rem}.oclk{font-size:1.0625rem;white-space:nowrap}}
+@media (max-width:899px){.oboard{top:6px;padding:4px 10px 5px;gap:0 8px}.oboard small{font-size:.75rem;line-height:1.4}.oboard .asof{display:none}.otick{flex-wrap:nowrap;white-space:nowrap;min-width:0;overflow:hidden}.otick b,.otick i{flex:none}.otick em{min-width:0;overflow:hidden;text-overflow:ellipsis}.oclk{flex:none}.otick b,.otick em{font-size:.9375rem}.otick i{font-size:.75rem}.oclk{font-size:1.0625rem;white-space:nowrap}}
 @media (min-width:900px){
   /* 화면 높이에 맞춰 창과 방을 줄인다. 더 낮으면 세로로 밀리고 단추 줄은 아래에 붙어 있다. --top: 사이트 머리말 높이 */
   .office{--wh:clamp(124px,calc(100vh - var(--top) - 670px),176px)}

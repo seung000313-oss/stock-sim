@@ -107,10 +107,10 @@ export function officeState({ LG, M, log = {}, joined = [], next = '', fresh = 0
     const from = new Date(Date.parse(M.asof) - 6 * 864e5).toISOString().slice(0, 10), disc = S.filter((s) => mine.has(s.code)).reduce((a, s) => a + (s.disc ?? []).filter((d) => d.date >= from).length, 0);
     if (disc) who.rumi = { t: `새 공시 ${disc}`, tone: 'info', go: 'today' };
     const bad = S.filter((s) => mine.has(s.code) && (s.warn || s.halt)).length; if (bad) who.jian = { t: `관리·정지 ${bad}`, tone: 'risk', go: 'ledger:hold' };
-    if (M.fx?.chg20 != null) who.yellow = { t: `환율 20일 ${M.fx.chg20 > 0 ? '+' : ''}${(M.fx.chg20 * 100).toFixed(1)}%`, go: 'today' };
+    if (M.fx?.chg20 != null) { const v = `${M.fx.chg20 > 0 ? '+' : ''}${(M.fx.chg20 * 100).toFixed(1)}%`; who.yellow = { t: `환율 ${v}`, full: `원/달러 환율 20일 ${v}`, go: 'today' }; } // 머리 위 표시는 짧게, 읽어 주는 글은 길게
     const us10 = M.us?.list?.find((x) => x.id === 'DGS10');
     if (!M.rate && !us10) who.doyun = { t: '금리 자료 없음', tone: 'mute' };
-    else if (M.rate?.chg20 != null) who.doyun = { t: `국고채 3년 20일 ${M.rate.chg20 > 0 ? '+' : ''}${M.rate.chg20.toFixed(2)}%p`, go: 'today' };
+    else if (M.rate?.chg20 != null) { const v = `${M.rate.chg20 > 0 ? '+' : ''}${M.rate.chg20.toFixed(2)}%p`; who.doyun = { t: `국고채 ${v}`, full: `국고채 3년 금리 20일 ${v}`, go: 'today' }; }
   }
   const paper = V && L.view(LG, 'paper').rows.length; if (paper) who.sera = { t: `모의 보유 ${paper}`, go: 'paper' };
   const rv = L.unreviewed(LG).length; if (rv) { room.meet = { t: `쓸 복기 ${rv}` }; note.meet = `복기할 매매 ${rv}건`; }
@@ -125,7 +125,7 @@ export function officeState({ LG, M, log = {}, joined = [], next = '', fresh = 0
   const tick = [], st = S.filter((s) => !s.extra && s.px?.length > 1);
   if (M?.fx?.last) tick.push({ k: '원/달러', v: `${M.fx.last[1].toLocaleString('ko-KR', { maximumFractionDigits: 1 })}원`, d: md(M.fx.last[0]) });
   const up = st.filter((s) => s.px.at(-1)[4] > s.px.at(-2)[4]).length, dn = st.filter((s) => s.px.at(-1)[4] < s.px.at(-2)[4]).length;
-  if (st.length && !M.sample) tick.push({ k: `큰 회사 ${st.length}곳`, v: `오름 ${up} · 내림 ${dn}`, d: md(M.asof) });
+  if (st.length && !M.sample) tick.push({ k: '큰 회사', v: `오름 ${up} · 내림 ${dn}`, d: md(M.asof) }); // 몇 곳 기준인지는 장부 타워 제안 탭에 있다
   for (const x of M?.index?.list ?? []) tick.push({ k: x.n, v: `${x.last[1].toLocaleString('ko-KR', { maximumFractionDigits: 2 })}${x.chg1 != null ? ` (${L.pct(x.chg1)})` : ''}`, d: md(x.last[0]) });
   if (M?.rate?.last) tick.push({ k: '국고채 3년', v: `${M.rate.last[1].toFixed(2)}%`, d: md(M.rate.last[0]) });
   for (const x of (M?.us?.list ?? []).filter((y) => y.id !== 'DFF')) tick.push({ k: x.n, v: `${x.last[1].toFixed(2)}%`, d: `${md(x.last[0])} FRED` });
