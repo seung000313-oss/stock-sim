@@ -311,7 +311,11 @@ for c in RT:
     if s_ and not s_.startswith('산업분류'): groups.setdefault(s_, []).append(c)
 for s_, cs in groups.items():
     if len(cs) < 5: continue
-    SEC[s_] = {'n': len(cs), **{k: (round(med([RT[c][k] for c in cs if RT[c][k] is not None and (k != 'per' or RT[c][k] < 200)]), 3) if [1 for c in cs if RT[c][k] is not None] else None) for k in ('per', 'pbr', 'roe', 'debt', 'r20')}}
+    def smed(k):  # 업종 중앙값. PER은 200배 넘는 값을 빼고, 남는 값이 없으면 비운다
+        v = [RT[c][k] for c in cs if RT[c][k] is not None and (k != 'per' or RT[c][k] < 200)]
+        m = med(v) if v else None
+        return round(m, 3) if m is not None else None
+    SEC[s_] = {'n': len(cs), **{k: smed(k) for k in ('per', 'pbr', 'roe', 'debt', 'r20')}}
     big = sorted([c for c in cs if RT[c]['cap']], key=lambda c: -RT[c]['cap'])
     for c in cs: PEERS[c] = [[x, store['meta'][x]['name']] for x in big if x != c][:3]
 
