@@ -22,7 +22,8 @@ import { sfx, setSound, unlock, onSfx } from './audio.js';
 import { setFx } from './fx.js';
 import { music, setMusic, duck, playing } from './bgm.js';
 import * as LD from './ledger.js';
-import { hubHtml, mountHub, stopHub } from './hub.js';
+import { officeHtml, mountOffice, stopOffice, officeState } from './office.js';
+import { loadMarket, market } from './advise.js';
 
 const app = $('#app'), D = {}; let S, at = 'home', trail = [], line = 0, briefed = '', shown = 1, pick = [], after = null, offer = null, fresh = false; // fresh: 새 판을 내려받아 다시 열기만 하면 되는 상태
 const load = async (f) => { const r = await fetch(`data/${f}.json`); if (!r.ok) throw Error(f); return r.json(); };
@@ -33,7 +34,7 @@ const LEGAL = ['개인 투자 공부와 기록을 위해 만든 비공식 도구
 // 화면 이동. at은 지금 화면, trail은 지나온 화면이다
 const FIND = { menu: K.menu, rules: U.rules, train: U.train, dex: K.dex, wrong: K.wrong, people: K.people, stat: K.stat, load: K.load, set: K.settings, con: K.concept, who: K.person, tales: T.list, ledger: LD.ledger, check: LD.check, paper: LD.paper, review: LD.review, today: LD.today_ };
 function render() {
-  $('#top').inert = false; P.stop(); T.stop(); G.stop(); C.stop(); stopHub(); const [k, v] = at.split(':'); try { sessionStorage.setItem('stock-sim:at', at); } catch { /* 없어도 된다 */ }
+  $('#top').inert = false; P.stop(); T.stop(); G.stop(); C.stop(); stopOffice(); const [k, v] = at.split(':'); try { sessionStorage.setItem('stock-sim:at', at); } catch { /* 없어도 된다 */ }
   if (k === 'hub') return hub(); if (k === 'run') return S.run ? draw() : home(); if (k === 'practice') return practice(v); if (k === 'home') return home(); if (k === 'story') return story(v); if (k === 'guide') return guide(v);
   if (k === 'sub') { phase('sub'); const u = findSub(D.B, v); pick = pick.length ? pick.filter((m) => owned(D.B, S.star).includes(m)).slice(0, u.team) : []; if (u.team === 1) pick = [S.mate]; app.innerHTML = `<main class="page p-sub">${U.sub(D, S, v, pick)}</main>`; paint(app); return toTop(); }
   if (k === 'end' || !FIND[k]) return home(); if (k === 'who') { S.read = { ...S.read, [v]: bondLevel(D.B, S.bond[v] ?? 0) }; } phase(k); app.innerHTML = `<main class="page p-${k}">${FIND[k](D, S, v)}</main>`; toTop();
@@ -53,10 +54,10 @@ function home(stay = false) {
   phase('home'); at = 'home'; trail = []; const next = nextSub(D.B, S.star); if (S.run?.sub && !stay) shown = findSub(D.B, S.run.sub).stage;
   app.innerHTML = U.home(D, S, shown, { mate: S.mate, line, next: subOpen(D.B, S.star, next) ? next : '1-1', issue: pending(D.B, S.star), failed: DB.failed, legal: LEGAL }); paint(app);
 }
-function hub() { // 첫 화면: 연구소 단지
+function hub() { // 첫 화면: 투자 사무실 한 층. 방과 책상을 누르면 그 메뉴로 가고, 머리 위 표시는 실제 상태만 보여 준다
   C.stop(); P.stop(); T.stop(); $('#top').inert = false; phase('home'); at = 'hub'; trail = []; top('<h1>투자 복기실</h1>', true);
-  const cleared = D.B.crisis.filter((c) => S.star[`b${c.stage}`]).length, Lg = LD.ledgerState(), fl = LD.flagCount();
-  app.innerHTML = `<main class="page p-hub">${hubHtml(LD.levels(S), cleared)}<section class="hubbar"><button class="btn pri" data-go="today">${icon('flag')}오늘 확인할 것${fl ? ` <b class="cnt">${fl}</b>` : ''}</button><button class="btn" data-go="home">${icon('play')}훈련 이어 가기</button></section><p class="hubnote">보유 ${Lg.holdings.length} · 관심 ${Lg.watch.length} · 일지 ${Lg.journal.length} · 해결한 시장 사건 ${cleared}/${D.B.crisis.length}</p></main>`; mountHub(app);
+  const draw = () => { const st = officeState({ LG: LD.ledgerState(), M: market(), log: S.log, joined: owned(D.B, S.star), next: nextSub(D.B, S.star) }); app.innerHTML = `<main class="page p-office">${officeHtml(D.cast, st)}</main>`; mountOffice(app, Date.now(), st.mood); };
+  draw(); if (!market()) loadMarket().then((ok) => { if (ok && at === 'hub' && $('#office', app)) draw(); });
 }
 function guide(v) { // 개념 도감. 원고는 처음 열 때 읽는다
   phase('guide'); const here = at, show = () => { if (at === here) { G.open(app, D, S, v); toTop(); } }; if (D.guide) return show();

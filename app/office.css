@@ -1,0 +1,62 @@
+/* 첫 화면: 사무실 한 층. 색과 모서리는 style.css(남색 외곽선, 밝은 바탕, 빨강·파랑·노랑, 각진 픽셀)를 그대로 쓴다 */
+.office{--fl:#d6dce8;--fl2:#c8cfdd;display:flex;flex-direction:column;gap:0}
+.owin{position:relative;border-block:3px solid var(--ink);background:#a9d3f0;overflow:hidden}
+.ocity{display:block;width:100%;height:clamp(150px,34vw,190px);image-rendering:pixelated}
+.owin::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(25% - 3px),var(--ink) calc(25% - 3px) 25%);opacity:.55;pointer-events:none}/* 통유리 창틀 */
+.oboard{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:1;display:grid;grid-template-columns:1fr auto;gap:0 12px;align-items:baseline;width:min(92%,460px);padding:8px 12px 9px;background:#141a33;color:#fff;box-shadow:var(--box)}
+.otick{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;min-height:1.6em}.otick b{font:700 1.0625rem/1.3 var(--head);color:var(--yel)}.otick em{font:700 1.0625rem/1.3 var(--head);font-style:normal;color:#fff;font-variant-numeric:tabular-nums}.otick i{font-style:normal;font-size:.8125rem;color:#9fb0d6}.oclk{font:700 1.25rem/1 var(--head);font-variant-numeric:tabular-nums}
+.oboard small{grid-column:1/-1;font-size:.8125rem;line-height:1.45;color:#dfe5f5}.oboard .asof{color:#9fb0d6}
+.obody{display:block}
+.oroster{display:none}
+.ofloorw{position:relative;overflow:hidden;background:var(--fl);background-image:linear-gradient(var(--fl2) 2px,transparent 2px),linear-gradient(90deg,var(--fl2) 2px,transparent 2px);background-size:28px 28px}
+.ofloor{position:relative;display:grid;gap:14px;padding:14px 12px 22px;grid-template-columns:1fr 1fr;grid-template-areas:"boss meet" "hold hold" "study study" "news news" "paper train" "lounge info";transform-origin:0 0;transition:transform .35s ease-out}
+.oroom{position:relative;display:flex;flex-direction:column;margin:3px;background:#f6f7fb;box-shadow:var(--box);min-width:0;scroll-margin-top:12px}
+.oroom.here{box-shadow:var(--box),0 0 0 6px var(--yel)}
+.r-boss{background:#fff6cc}.r-meet{background:#e8eefc}.r-lounge{background:#ffe9e6}.r-train{background:#eef0ff}.r-info{background:#fff}.r-paper{background:#fff3e8}
+.ohead{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;width:100%;padding:8px 10px;border-bottom:3px solid var(--ink);background:var(--paper);text-align:left}
+.ohead b{font:700 1rem/1.3 var(--head)}.ohead small{color:var(--sub);font-size:.8125rem}.ohead .ochip{position:static;transform:none;margin-left:auto}
+.odesks{display:grid;gap:6px;padding:10px 8px 10px}.odesks.n3{grid-template-columns:repeat(3,1fr)}.odesks.n1{grid-template-columns:1fr}
+.odesk{position:relative;display:grid;justify-items:center;padding-top:26px;min-width:0}
+.osit{display:block;width:min(84px,100%);aspect-ratio:1;overflow:hidden;margin-bottom:-22px;position:relative;z-index:0}
+.osit img{width:100%;height:100%;object-fit:cover;object-position:50% 20%;image-rendering:auto}
+.otable{position:relative;z-index:1;display:block;width:100%;max-width:116px;height:28px;background:#f2e3c4;box-shadow:var(--box),inset 0 -6px #d9c296}
+.mon{position:absolute;top:-14px;width:24px;height:16px;background:#141a33;box-shadow:0 0 0 2px var(--ink)}
+.mon::after{content:"";position:absolute;left:3px;right:3px;top:4px;height:2px;background:linear-gradient(90deg,var(--red) 0 40%,var(--blue) 40% 70%,var(--red) 70%);box-shadow:0 5px 0 #2a3a6e}
+.mon.l{left:4px}.mon.r{right:4px}
+.oname{display:grid;justify-items:center;margin-top:8px;padding:2px 8px 3px;background:var(--paper);box-shadow:0 0 0 2px var(--ink);border-bottom:4px solid var(--c)}
+.oname b{font-size:.9375rem;line-height:1.25}.oname small{font-size:.75rem;color:var(--sub);line-height:1.2}
+.ochip{position:absolute;top:0;left:50%;transform:translateX(-50%);z-index:2;white-space:nowrap;padding:2px 7px;background:var(--yel);color:var(--ink);font-size:.78rem;font-weight:700;line-height:1.35;box-shadow:0 0 0 2px var(--ink)}
+.ochip.risk{background:var(--red);color:#fff}.ochip.info{background:var(--blue);color:#fff}.ochip.mute{background:#e4e8ef;color:var(--sub);font-weight:600}
+.odesk:active .otable,.ofurn:active{filter:brightness(.95)}
+.ofurn{position:relative;flex:1;min-height:92px;width:100%;display:block}.ofurn:has(.onote){min-height:160px}
+.ofurn i{position:absolute;display:block;box-shadow:0 0 0 2px var(--ink)}
+.f-meet i:nth-child(1){left:18%;right:18%;top:30%;height:34%;background:#fff}.f-meet i:nth-child(2){left:10%;top:42%;width:10px;height:12px;background:var(--blue)}.f-meet i:nth-child(3){right:10%;top:42%;width:10px;height:12px;background:var(--blue)}
+.f-lounge i:nth-child(1){left:10%;width:52%;top:46%;height:26%;background:#e8772e}.f-lounge i:nth-child(2){right:12%;top:34%;width:26px;height:26px;background:#3e8f4c;border-radius:0}.f-lounge i:nth-child(3){left:20%;top:24%;width:16%;height:14%;background:#fff}
+.f-train i:nth-child(1){left:14%;right:14%;top:22%;height:42%;background:#141a33}.f-train i:nth-child(2){left:22%;top:34%;width:24%;height:8px;background:var(--yel)}.f-train i:nth-child(3){right:22%;top:44%;width:18%;height:8px;background:var(--red)}
+.f-info i:nth-child(1){left:10%;right:10%;top:44%;height:26%;background:#fff}.f-info i:nth-child(2){left:44%;top:22%;width:12%;height:20%;background:var(--blue)}.f-info i:nth-child(3){display:none}
+.f-paper i{display:none}
+.boss{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:10px;padding:10px;text-align:left}
+.bdesk{position:relative!important;width:44px;height:30px;background:#8a5a3c;box-shadow:0 0 0 2px var(--ink),inset 0 -6px #6e4630!important}
+.bnum{display:grid}.bnum small{color:var(--sub);font-size:.75rem}.bnum b{font:700 1.375rem/1.2 var(--head);font-variant-numeric:tabular-nums}.bnum .up{color:var(--red)}.bnum .dn{color:var(--blue)}
+.ogate{position:absolute;left:50%;bottom:4px;width:64px;height:10px;transform:translateX(-50%);background:var(--paper);box-shadow:0 0 0 2px var(--ink)}
+.ozones{position:sticky;bottom:0;z-index:3;display:flex;gap:6px;overflow-x:auto;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:var(--bg);border-top:3px solid var(--ink);scrollbar-width:none}
+.ozones button{flex:none;min-height:44px;padding:4px 12px;background:var(--paper);box-shadow:0 0 0 2px var(--ink);font-weight:600;font-size:.875rem;margin:2px}
+.ozones button.on{background:var(--ink);color:#fff}
+@media (min-width:900px){
+  .ocity{height:150px}.oboard{top:14px}
+  .obody{display:grid;grid-template-columns:168px 1fr;height:clamp(520px,calc(100vh - 220px),760px)}
+  .oroster{display:flex;flex-direction:column;gap:4px;padding:8px;overflow-y:auto;background:var(--paper);border-right:3px solid var(--ink)}
+  .oface{position:relative;display:grid;grid-template-columns:40px 1fr;grid-template-rows:auto auto;column-gap:8px;align-items:center;min-height:52px;padding:4px;text-align:left;border-left:4px solid var(--c)}
+  .oface img{grid-row:1/3;width:40px;height:40px;object-fit:cover;box-shadow:0 0 0 2px var(--ink)}
+  .oface b{font-size:.9375rem}.oface .ochip{position:static;transform:none;justify-self:start;font-size:.72rem;padding:0 5px}
+  .ofloor{height:100%;grid-template-columns:repeat(6,1fr);grid-template-rows:1fr 1fr;grid-template-areas:"boss hold hold study study meet" "lounge news news paper train info"}
+  .ozones{position:static;justify-content:flex-end}
+}
+@media (prefers-reduced-motion:reduce){.ofloor{transition:none}}
+.onote{position:absolute;left:8px;right:8px;bottom:8px;padding:4px 8px;background:var(--paper);box-shadow:0 0 0 2px var(--ink);font-size:.8125rem;line-height:1.4;text-align:left}
+.owx{position:absolute;right:8px;bottom:6px;z-index:1;padding:1px 6px;background:#ffffffd9;font-size:.75rem;box-shadow:0 0 0 2px var(--ink)}
+.owin.rain::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;background:repeating-linear-gradient(100deg,transparent 0 22px,#ffffff8c 22px 23px,transparent 23px 41px);background-size:41px 60px;animation:rain .6s linear infinite;opacity:.8}
+@keyframes rain{to{background-position:-10px 60px}}
+@media (prefers-reduced-motion:reduce){.owin.rain::before{animation:none}}
+.page.p-office{max-width:none;padding:0}
+.odesk.vacant{opacity:.55}.odesk.vacant .osit{background:repeating-linear-gradient(45deg,#e4e8ef 0 6px,#d6dce8 6px 12px);box-shadow:inset 0 0 0 2px var(--line2)}.odesk.vacant .oname{border-bottom-color:#a9afc0}

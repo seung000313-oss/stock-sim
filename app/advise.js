@@ -31,10 +31,12 @@ export async function stockPx(code) {
   pxs.set(code, px); return px;
 }
 export const pxNow = (code) => pxs.get(code);
-export async function loadMarket() {
-  if (M || tried) return !!M; tried = true;
-  for (const f of ['data/market/latest.json', 'data/market/sample.json']) { try { const r = await fetch(f, { cache: 'no-cache' }); if (r.ok) { M = await r.json(); return true; } } catch { /* 다음 파일 */ } }
-  return false;
+export const market = () => M;
+let loading = null; // 받는 중에 다시 불러도 같은 약속을 돌려준다
+export function loadMarket() {
+  if (M) return Promise.resolve(true); if (tried) return loading; tried = true;
+  loading = (async () => { for (const f of ['data/market/latest.json', 'data/market/sample.json']) { try { const r = await fetch(f, { cache: 'no-cache' }); if (r.ok) { M = await r.json(); return true; } } catch { /* 다음 파일 */ } } return false; })();
+  return loading;
 }
 const won = L.won, val = (id) => $(`#${id}`)?.value?.trim() ?? '', num = (id) => Number(val(id).replace(/[,\s원]/g, ''));
 const fld = (id, label, v = '') => `<label class="fld"><span>${label}</span><input id="${id}" type="text" inputmode="numeric" value="${esc(v)}"></label>`;
