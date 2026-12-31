@@ -51,7 +51,7 @@ export function advise(LG) {
   loadCodes([...mine]); const iss = A.issues(M, [...mine]), top5 = S.list.filter((c) => c.score >= 55).slice(0, 5);
   return `${head}
   <section class="adv-rules"><h2 class="sh">제안 규칙 ${badge('검증 전', 'warn')}</h2><ul class="afields"><li><small>한 번 손절할 때 손실</small><b>${R.riskPct}% · ${won(P.capital * R.riskPct / 100)}원</b></li><li><small>종목당 비중</small><b>${R.maxWeight}%까지</b></li><li><small>업종당 비중</small><b>${R.sectorKnown ? `${R.maxSector}%까지` : '업종 자료 없어 점검 못 함'}</b></li><li><small>보유 기간</small><b>${R.holdDays}거래일, ${R.review}일마다 점검</b></li></ul><ul class="awhy">${R.why.map((t) => `<li>${esc(t)}</li>`).join('')}</ul><button class="btn" data-act="apuse">이 규칙을 내 규칙에 넣기</button></section>
-  ${iss.length ? `<section><h2 class="sh">내 종목 이슈</h2><ul class="aiss">${iss.map((x) => `<li class="t${x.tone}">${badge(x.kind === 'disc' ? '공시' : '가격')}<b>${esc(x.name)}</b> ${esc(x.t)} <small>${esc(x.date)}</small></li>`).join('')}</ul></section>` : ''}
+  ${iss.length ? `<section><h2 class="sh">내 종목 이슈</h2><ul class="aiss">${iss.map((x) => `<li class="t${x.tone}">${badge(x.kind === 'disc' ? '공시' : x.kind === 'earn' ? '실적' : '가격')}<b>${esc(x.name)}</b> ${esc(x.t)} <small>${esc(x.date)}</small></li>`).join('')}</ul></section>` : ''}
   <section><h2 class="sh">이번 주 후보 ${badge('검증 전', 'warn')}</h2><p class="src">같은 조건을 통과한 종목이 전체의 ${Math.round(S.crowd * 100)}%예요.${S.crowd > 0.4 ? ' 신호가 흔한 시기라 다른 사람과 자동 매매도 같은 종목을 볼 가능성이 커요.' : ''}</p>
   ${top5.length ? `<ol class="acands">${top5.map((c) => card(c, A.plan(c, R, P.capital, heldValue(LG, c.code)), mine.has(c.code))).join('')}</ol>` : '<p>오늘은 기준을 넘은 후보가 없어요. 사지 않는 것도 계획이에요.</p>'}</section>
   ${fills(LG)}${form}${vars()}`;

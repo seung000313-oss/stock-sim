@@ -68,3 +68,10 @@ test('2단계 변수: 같은 업종 PER 비교, 배당, 최대주주, 환율 민
   assert.ok(c.con.some((t) => t.includes('최대주주'))); assert.ok(c.notes.some((t) => t.includes('원/달러'))); assert.ok(c.notes.some((t) => t.includes('예시회사')));
   const cv = A.coverage({ ...M, sectors: sec, stocks: [s1] }); assert.ok(cv.checked.some((t) => t.startsWith('환율 민감도'))); assert.ok(cv.unchecked.some((t) => t.startsWith('금리 민감도')));
 });
+import { earnings } from '../core/advisor.js';
+test('실적 발표 일정: 다음 정기보고서 기한과 최근 예고 공시', () => {
+  assert.deepEqual(earnings({ disc: [] }, '2026-12-31').due, '2027-03-31');
+  assert.equal(earnings({}, '2026-04-01').what, '1분기 보고서');
+  assert.equal(earnings({ disc: [{ date: '2026-12-20', title: '결산실적공시예고' }] }, '2026-12-31').notice.title, '결산실적공시예고');
+  assert.equal(earnings({ disc: [{ date: '2026-10-01', title: '결산실적공시예고' }] }, '2026-12-31').notice, null);
+});

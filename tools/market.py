@@ -159,7 +159,7 @@ if DART:
                 if '관리종목지정' in t and not any(w in t for w in ('우려', '예고', '사유발생', '가능성', '예정')) and wst['ev'].get(c, ['0'])[0] <= x['rcept_dt']: wst['ev'][c] = [x['rcept_dt'], 0 if '해제' in t else 1]  # '지정 우려'·'사유 발생' 안내는 지정이 아니다
                 if kind: continue
                 tone = next((v for v, ks in TONE if any(k in t for k in ks)), 0)
-                if tone == 0 and '실적' not in t and '주요사항' not in t: continue
+                if tone == 0 and '실적' not in t and '주요사항' not in t and '기업설명회' not in t: continue  # 실적 예고·잠정실적·IR 개최는 실적 발표 일정으로 쓴다
                 rd = x['rcept_dt']; disc.setdefault(c, []).append({'date': f'{rd[:4]}-{rd[4:6]}-{rd[6:]}', 'title': x['report_nm'].strip(), 'tone': tone, 'url': f"https://dart.fss.or.kr/dsaf001/main.do?rcpNo={x['rcept_no']}"})
             if page % 20 == 1: log('공시', kind or '전체', page, '/', j.get('total_page'))
             if page >= int(j.get('total_page') or 1): break

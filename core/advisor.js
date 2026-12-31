@@ -9,8 +9,17 @@ const sd = (a) => { const m = avg(a); return Math.sqrt(avg(a.map((x) => (x - m) 
 export function tick(p) { for (const [lim, t] of [[2000, 1], [5000, 5], [20000, 10], [50000, 50], [200000, 100], [500000, 500]]) if (p < lim) return t; return 1000; } // 2023-01-25부터 코스피·코스닥 같은 호가 단위
 const down = (p) => Math.floor(p / tick(p)) * tick(p), near = (p) => Math.round(p / tick(p)) * tick(p);
 
+// 실적 발표 일정: 12월 결산법인의 정기보고서 제출 기한(분기 45일, 사업보고서 90일)과 최근 30일 안의 실적 예고·IR 개최 공시.
+// 결산월이 12월이 아닌 회사는 기한이 다르다(확인 필요). 기한은 늦어도 이날까지라는 뜻이고, 잠정실적은 보통 더 일찍 나온다
+export const DEADLINES = [['03-31', '사업보고서'], ['05-15', '1분기 보고서'], ['08-14', '반기 보고서'], ['11-14', '3분기 보고서']];
+export function earnings(s, asof) {
+  const y = Number(asof.slice(0, 4)), md = asof.slice(5), next = DEADLINES.find(([d]) => d >= md) ?? DEADLINES[0], year = DEADLINES.some(([d]) => d >= md) ? y : y + 1, due = `${year}-${next[0]}`;
+  const notice = (s.disc ?? []).find((d) => days(d.date, asof) <= 30 && /결산실적공시예고|기업설명회|잠정\)?실적|영업\(잠정\)실적/.test(d.title.replace(/\s/g, ''))) ?? null;
+  return { due, what: next[1], left: days(asof, due), notice };
+}
+
 // 점검하는 변수와 점검하지 못하는 변수. 화면에 둘 다 보인다
-export const UNCHECKED = ['뉴스와 소문', '업황 전망', '경영진의 능력과 평판', '외국인·기관 수급', '공매도 잔고', '장중 호가와 체결 강도', '해외 시장과 시간외 거래', '실적 발표 일정', '세금·수수료 외 개인 사정'];
+export const UNCHECKED = ['뉴스와 소문', '업황 전망', '경영진의 능력과 평판', '외국인·기관 수급', '공매도 잔고', '장중 호가와 체결 강도', '해외 시장과 시간외 거래', '세금·수수료 외 개인 사정'];
 
 // 1. 규칙 제안. capital: 총 투자금(원), maxLoss: 감당할 수 있는 최대 손실(원)
 export function suggestRules({ capital, maxLoss }, market = null) {
@@ -36,7 +45,7 @@ export function coverage(market) {
     if (!n) return out.unchecked.push(t);
     out.checked.push(n < S.length * 0.9 ? `${t} (${S.length}종목 중 ${n}종목만, 나머지는 다음 수집에서 채움)` : t);
   };
-  const has = cnt;
+  const has = cnt; out.checked.push('실적 발표 일정(12월 결산 기준 정기보고서 제출 기한, 최근 30일 실적 예고·IR 공시)');
   add(has((x) => x.eps != null || x.ni != null || x.bps != null || x.equity != null), 'PER·PBR'); add(has((x) => x.roe != null || (x.ni != null && x.equity)), 'ROE'); add(has((x) => x.debt != null || (x.liab != null && x.equity)), '부채비율');
   add(has((x) => x.div != null || x.dps != null), '배당수익률(최근 사업보고서 주당 배당금 ÷ 최근 종가)'); add(has((x) => x.major != null), '지배구조(최대주주와 특수관계인 지분율)'); add(has((x) => (x.peers ?? []).length) && !!market.sectors, '경쟁사(같은 업종 회사의 PER·PBR·ROE 중앙값과 견주기)'); add(has((x) => x.fxb), '환율 민감도(원/달러 1% 변화에 대한 주가 반응, 최근 120거래일)'); add(has((x) => x.rateb), '금리 민감도(국고채 3년 금리 변화에 대한 주가 반응, 최근 120거래일)'); add(!!market.index, '시장 지수(코스피·코스닥·코스피 200)'); add(!!market.us, '미국 금리(실효 연방기금금리, 국채 2년·10년)'); add(has((x) => x.sector), '업종'); add(has((x) => (x.disc ?? []).length) > 0, '최근 공시의 성격(증자·전환사채·자사주·계약·실적)'); add(market.haltKnown !== false, market.warnFrom ? `거래정지·관리종목(관리종목은 ${market.warnFrom} 이후 지정 공시로 확인, 그 전 지정분은 빠질 수 있음)` : '거래정지·관리종목');
   return out;
@@ -92,6 +101,7 @@ export function screen(market, rules) {
     if (f.major !== null) { if (f.major < 15) con.push(`최대주주 지분 ${f.major}%로 낮아 경영권 분쟁이나 지분 변동이 생길 수 있어요`); else if (f.major > 75) con.push(`최대주주 지분 ${f.major}%로 높아 시장에서 거래되는 주식이 적어요`); }
     if (sec?.roe != null && f.roe != null) notes.push(`ROE ${f.roe}% · 같은 업종 중앙값 ${sec.roe.toFixed(1)}%`);
     if (f.peers.length) notes.push(`같은 업종 큰 회사: ${f.peers.map((x) => x[1]).join(', ')}`);
+    const ev = earnings(s, asof); if (ev.notice) notes.push(`실적 관련 공시: ${ev.notice.title}(${ev.notice.date})`); else if (ev.left <= 21) notes.push(`${ev.what} 제출 기한 ${ev.due}(12월 결산 기준, ${ev.left}일 남음). 실적 발표 전후로 가격이 크게 움직일 수 있어요`);
     const fx = f.fxb, rt = f.rateb; if (fx && Math.abs(fx[0]) >= 0.3 && Math.abs(fx[1]) >= 0.2) notes.push(`원/달러가 1% 오를 때 주가가 평균 ${fx[0] > 0 ? '+' : ''}${fx[0].toFixed(2)}% 움직였어요(상관 ${fx[1]}, 최근 ${fx[2]}거래일)`);
     if (rt && Math.abs(rt[1]) >= 0.2) notes.push(`국고채 3년 금리가 0.1%p 오를 때 주가가 평균 ${rt[0] > 0 ? '+' : ''}${(rt[0] * 10).toFixed(2)}% 움직였어요(상관 ${rt[1]})`);
     let pf = 0, pfMax = 20; if (f.roe === null) { miss.push('ROE 자료 없음'); pfMax = 0; } else if (f.roe >= 12) { pf += 20; pro.push(`ROE ${f.roe}%`); } else if (f.roe >= 8) pf += 12; else if (f.roe < 0) { if (f.loss !== true) con.push(`ROE ${f.roe}%(적자)`); } else pf += 5;
@@ -143,6 +153,7 @@ export function issues(market, codes) {
     for (const d of s.disc ?? []) if (days(d.date, asof) <= 30) out.push({ code: s.code, name: s.name, date: d.date, kind: 'disc', tone: d.tone, t: d.title, url: d.url });
     if (f.halt) out.push({ code: s.code, name: s.name, date: f.date, kind: 'price', tone: -1, t: '마지막 거래일 거래량 0, 거래정지일 수 있어요' });
     if (f.warn) out.push({ code: s.code, name: s.name, date: f.date, kind: 'disc', tone: -1, t: '관리종목 지정 공시가 있어요' });
+    const ev = earnings(s, asof); if (!ev.notice && ev.left <= 14) out.push({ code: s.code, name: s.name, date: f.date, kind: 'earn', tone: 0, t: `${ev.what} 제출 기한 ${ev.due}(12월 결산 기준, ${ev.left}일 남음)` });
     if (f.spike > 3) out.push({ code: s.code, name: s.name, date: f.date, kind: 'price', tone: 0, t: `거래량이 20일 평균의 ${f.spike.toFixed(1)}배` });
     if (f.hiGap > -0.02) out.push({ code: s.code, name: s.name, date: f.date, kind: 'price', tone: 0, t: '52주(자료 기간) 최고가 근처' });
     const prev = s.px.at(-2)[4], ch = f.last / prev - 1; if (Math.abs(ch) >= 0.08) out.push({ code: s.code, name: s.name, date: f.date, kind: 'price', tone: ch > 0 ? 1 : -1, t: `하루 ${(ch * 100).toFixed(1)}% ${ch > 0 ? '상승' : '하락'}` });
