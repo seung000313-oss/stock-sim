@@ -11,6 +11,26 @@ async function loadCodes(codes) { // 보유·관심 종목 가운데 후보 파�
   const got = await Promise.all(need.map((c) => fetch(`data/market/s/${encodeURIComponent(c)}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
   const add = got.filter(Boolean).map((x) => ({ ...x.stock, extra: true })); if (add.length) { M = { ...M, stocks: [...M.stocks, ...add] }; redraw?.(); }
 }
+// 종목명 자동완성과 보유 종목 시세: data/market/names.json(전 종목 [코드, 이름, 시장, 업종, 종가, 날짜]). 없으면 후보 파일로 대신한다
+let N = null, nTried = null;
+export function loadNames() {
+  if (N) return Promise.resolve(N); if (nTried) return nTried;
+  nTried = (async () => {
+    try { const r = await fetch('data/market/names.json', { cache: 'no-cache' }); if (r.ok) N = await r.json(); } catch { /* 후보 파일로 */ }
+    if (!N && await loadMarket()) N = { asof: M.asof, sample: !!M.sample, list: M.stocks.map((s) => [s.code, s.name, s.market, s.sector ?? null, s.px.at(-1)[4], s.px.at(-1)[0]]) };
+    if (N && M?.sample) N.sample = true; return N;
+  })();
+  return nTried;
+}
+export const names = () => N;
+// 손절가 계산에 쓸 종목별 시세(최근 130거래일)
+const pxs = new Map();
+export async function stockPx(code) {
+  if (pxs.has(code)) return pxs.get(code); await loadMarket(); const inM = M?.stocks.find((s) => s.code === code);
+  let px = inM?.px ?? null; if (!inM && M && !M.sample) { try { const r = await fetch(`data/market/s/${encodeURIComponent(code)}.json`); if (r.ok) px = (await r.json()).stock?.px ?? null; } catch { /* 없음 */ } }
+  pxs.set(code, px); return px;
+}
+export const pxNow = (code) => pxs.get(code);
 export async function loadMarket() {
   if (M || tried) return !!M; tried = true;
   for (const f of ['data/market/latest.json', 'data/market/sample.json']) { try { const r = await fetch(f, { cache: 'no-cache' }); if (r.ok) { M = await r.json(); return true; } } catch { /* 다음 파일 */ } }

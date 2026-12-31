@@ -2,7 +2,8 @@
 // 계산은 core/ledger.js가 하고, 이 파일은 그리기와 입력만 맡는다. 장부는 이 기기의 브라우저에만 저장한다.
 import { $, esc, icon, top, toast } from './ui.js';
 import * as L from '../core/ledger.js';
-import { advise, adviseActs, loadMarket } from './advise.js';
+import { advise, adviseActs, loadMarket, loadNames, names, stockPx, pxNow } from './advise.js';
+import { exits } from '../core/advisor.js';
 
 const KEY = 'stock-sim:ledger';
 let LG = load();
@@ -14,30 +15,62 @@ const won = L.won, pct = L.pct, val = (id) => $(`#${id}`)?.value?.trim() ?? '';
 const tabs = (now) => `<nav class="tabs">${[['advise', '제안'], ['hold', '보유'], ['watch', '관심'], ['log', '일지'], ['rules', '내 규칙']].map(([k, n]) => `<button class="tab${k === now ? ' on' : ''}" data-go="ledger:${k}">${n}</button>`).join('')}</nav>`;
 const src = (t) => `<p class="src">${esc(t)}</p>`;
 const field = (id, label, v = '', type = 'text', extra = '') => `<label class="fld"><span>${label}</span><input id="${id}" type="${type}" value="${esc(v)}" ${type === 'number' ? 'inputmode="decimal"' : ''} ${extra}></label>`;
+const AC = { hname: ['hcode', 'hsector', null, 'hhint'], wname: ['wcode', null, null, 'whint'], jname: ['jcode', null, 'jmkt', 'jhint'], oname: ['ocode', null, 'omkt', 'ohint'] };
+const ac = (id, label, v = '') => field(id, label, v, 'text', 'list="stocks" autocomplete="off" enterkeyhint="next"');
+const hint = (id) => `<p class="src lhint" id="${id}"></p>`;
+export const CREDIT = '시세: 금융위원회 주식시세정보(공공데이터포털, 공공누리 제1유형 출처표시). 공시·재무·업종: 금융감독원 오픈DART.';
+function stockList() { // 종목명 자동완성 목록. 화면이 다시 그려져도 남도록 문서 끝에 한 번만 만든다
+  const N = names(); if (!N || document.getElementById('stocks')) return; const dl = document.createElement('datalist'); dl.id = 'stocks';
+  dl.append(...N.list.map(([c, n, m]) => { const o = document.createElement('option'); o.value = n; o.label = `${c} · ${m}`; return o; })); document.body.append(dl);
+}
+const byName = (n) => names()?.list.find((x) => x[1] === n || x[1].replace(/\s/g, '') === String(n).replace(/\s/g, '')), byCode = (c) => names()?.list.find((x) => x[0] === c);
 const flagList = (f) => (f.length ? `<ul class="flags">${f.map((x) => `<li class="fl-${x.k}">${icon(x.k === 'price' ? 'bulb' : 'flag')}${esc(x.t)}</li>`).join('')}</ul>` : '<p class="ok-line">내 규칙을 넘은 종목이 없어요.</p>');
 
 // 장부 타워
 export function ledger(D, S, v = 'advise') {
-  top('<h1>장부 타워</h1>'); return `${tabs(v)}${v === 'advise' ? advise(LG) : ({ hold, watch, log, rules })[v]?.() ?? hold()}`;
+  top('<h1>장부 타워</h1>'); return `${ret()}${tabs(v)}${v === 'advise' ? advise(LG) : ({ hold, watch, log, rules })[v]?.() ?? hold()}`;
 }
+function ret() { // 보유 종목 전체 수익률. 시세가 있는 종목만으로 계산하고 몇 종목 기준인지 적는다
+  if (!LG.holdings.length) return ''; const V = L.view(LG), has = V.rows.filter((r) => r.price), cost = has.reduce((a, r) => a + r.avg * r.qty, 0), val = has.reduce((a, r) => a + r.price * r.qty, 0);
+  if (!has.length) return `<section class="lret"><small>보유 수익률</small><b>시세를 불러오는 중</b></section>`;
+  const r = val / cost - 1, d = [...new Set(has.map((x) => x.asof))].sort().at(-1);
+  return `<section class="lret ${r > 0 ? 'up' : r < 0 ? 'dn' : ''}"><small>보유 수익률${has.length < V.rows.length ? ` · ${V.rows.length}종목 중 ${has.length}종목 기준` : ''}</small><b>${pct(r)}</b><span>${val - cost >= 0 ? '+' : ''}${won(Math.round(val - cost))}원 · ${esc(d)} 종가 기준</span></section>`;
+}
+function below() { // 손절가 아래이거나 목표가를 넘은 보유 종목 안내(평균 단가 기준 제안)
+  const n = L.view(LG).rows.map((r) => ({ r, e: r.stop || r.target ? null : exitOf(r) })).filter((x) => x.e && x.e.state !== 'ok');
+  return n.length ? `<ul class="aiss">${n.map(({ r, e }) => `<li class="t${e.state === 'below' ? -1 : 1}"><b>${esc(r.name)}</b> ${esc(e.note)} <span class="tag warn">검증 전</span></li>`).join('')}</ul>` : '';
+}
+// 자동 시세: 보유·관심 종목의 전 거래일 종가를 넣는다. 직접 넣은 시세가 더 최근이면 그대로 둔다
+let warmed = false;
+async function warm(render) {
+  const N = await loadNames(); if (!N) return; stockList(); let ch = false;
+  const hs = LG.holdings.map((h) => { if (byCode(h.code)) return h; const x = byName(h.name); if (!x) return h; ch = true; return { ...h, code: x[0], sector: h.sector || x[3] || '' }; });
+  const prices = { ...LG.prices };
+  for (const c of new Set([...hs.map((h) => h.code), ...LG.watch.map((w) => w.code)])) { const x = byCode(c); if (x && x[4] > 0 && (!prices[c] || prices[c].auto || prices[c].d < x[5])) { if (prices[c]?.p !== x[4] || prices[c]?.d !== x[5]) ch = true; prices[c] = { p: x[4], d: x[5], auto: 1 }; } }
+  if (ch) { LG = { ...LG, holdings: hs, prices }; save(); }
+  await Promise.all(hs.map((h) => stockPx(h.code))); warmed = true; if (document.querySelector('.lret,.ltab')) render();
+}
+const exitOf = (r) => exits({ avg: r.avg, qty: r.qty, px: pxNow(r.code), last: r.price, stopPct: LG.rules.stopPct, capital: LG.profile?.capital ?? 0 });
 function hold() {
   const V = L.view(LG), f = L.flags(LG, V), dates = [...new Set(V.rows.map((r) => r.asof).filter(Boolean))].sort();
   return `<section class="lsum"><div><small>평가 합계</small><b>${won(V.total)}원</b></div><div><small>현금</small><b>${won(V.cash)}원</b></div><div><small>종목</small><b>${V.rows.length}</b></div></section>
   ${flagList(f)}
-  ${V.rows.length ? `<div class="scroll"><table class="ltab"><thead><tr><th class="name">종목</th><th>수량</th><th>평균 단가</th><th>시세</th><th>손익</th><th>비중</th><th></th></tr></thead><tbody>${V.rows.map((r) => `<tr><td class="name"><b>${esc(r.name)}</b><small>${esc(r.code)}${r.sector ? ` · ${esc(r.sector)}` : ''}</small></td><td>${won(r.qty)}</td><td>${won(r.avg)}</td><td>${r.price ? `${won(r.price)}<small>${esc(r.asof)}</small>` : '<small>미입력</small>'}</td><td class="${r.pl > 0 ? 'up' : r.pl < 0 ? 'dn' : ''}">${pct(r.pl)}</td><td>${(r.weight * 100).toFixed(1)}%</td><td><button class="btn sm" data-go="check:${esc(r.code)}">점검</button><button class="btn sm danger" data-act="ldel" data-code="${esc(r.code)}" aria-label="${esc(r.name)} 지우기">${icon('close')}</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="empty">아직 보유 종목이 없어요. 아래에서 직접 넣거나 CSV를 불러오세요.</p>'}
-  ${dates.length ? src(`시세: 직접 입력한 종가(${dates[0]}${dates.length > 1 ? ` ~ ${dates.at(-1)}` : ''})`) : ''}
-  <details class="lform" open><summary>시세 넣기</summary><div class="grid">${field('pcode', '종목코드 또는 이름')}${field('pval', '종가(원)', '', 'number')}${field('pdate', '날짜', today(), 'date')}</div><button class="btn pri" data-act="lprice">시세 저장</button></details>
-  <details class="lform"><summary>종목 추가</summary><div class="grid">${field('hname', '종목명')}${field('hcode', '종목코드')}${field('hqty', '수량', '', 'number')}${field('havg', '평균 단가(원)', '', 'number')}${field('hsector', '업종')}${field('hstop', '손절가(원)', '', 'number')}${field('htarget', '목표가(원)', '', 'number')}${field('hcash', '계좌 현금(원)', LG.cash ?? '', 'number')}</div><label class="fld wide"><span>투자 논리 한 줄</span><input id="hthesis"></label><button class="btn pri" data-act="lhold">추가</button></details>
+  ${V.rows.length ? `<div class="scroll"><table class="ltab"><thead><tr><th class="name">종목</th><th>수량</th><th>평균 단가</th><th>시세</th><th>손익</th><th>손절·목표</th><th>비중</th><th></th></tr></thead><tbody>${V.rows.map((r) => `<tr><td class="name"><b>${esc(r.name)}</b><small>${esc(r.code)}${r.sector ? ` · ${esc(r.sector)}` : ''}</small></td><td>${won(r.qty)}</td><td>${won(r.avg)}</td><td>${r.price ? `${won(r.price)}<small>${esc(r.asof)}${LG.prices[r.code]?.auto ? ' 종가' : ' 직접'}</small>` : '<small>시세 없음</small>'}</td><td class="${r.pl > 0 ? 'up' : r.pl < 0 ? 'dn' : ''}">${pct(r.pl)}</td><td>${(() => { const e = exitOf(r); return r.stop || r.target ? `${won(r.stop)}<small>${won(r.target)}</small>` : e ? `${won(e.stop)}<small>${won(e.target)} · 제안</small>${e.state === 'below' ? '<small class="dn">손절가 아래</small>' : e.state === 'above' ? '<small class="up">목표 넘음</small>' : ''}` : '-'; })()}</td><td>${(r.weight * 100).toFixed(1)}%</td><td><button class="btn sm" data-go="check:${esc(r.code)}">점검</button><button class="btn sm danger" data-act="ldel" data-code="${esc(r.code)}" aria-label="${esc(r.name)} 지우기">${icon('close')}</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="empty">아직 보유 종목이 없어요. 아래에서 직접 넣거나 CSV를 불러오세요.</p>'}
+  ${dates.length ? src(`시세 기준일 ${dates[0]}${dates.length > 1 ? ` ~ ${dates.at(-1)}` : ''}. '종가'는 자동으로 불러온 전 거래일 종가, '직접'은 직접 넣은 값이에요.`) : ''}
+  ${src('시세는 전 거래일 종가를 자동으로 불러와요. 실시간 가격이 아니에요. ' + CREDIT)}${below()}
+  <details class="lform"><summary>시세 직접 넣기(자동 시세가 없을 때)</summary><div class="grid">${ac('pcode', '종목명 또는 코드')}${field('pval', '종가(원)', '', 'number')}${field('pdate', '날짜', today(), 'date')}</div><button class="btn pri" data-act="lprice">시세 저장</button></details>
+  <details class="lform"><summary>종목 추가</summary><div class="grid">${ac('hname', '종목명')}${field('hcode', '종목코드')}${field('hqty', '수량', '', 'number')}${field('havg', '평균 단가(원)', '', 'number')}${field('hsector', '업종')}${field('hstop', '손절가(원)', '', 'number')}${field('htarget', '목표가(원)', '', 'number')}${field('hcash', '계좌 현금(원)', LG.cash ?? '', 'number')}</div>${hint('hhint')}<div id="hexit" class="lexit" hidden></div><label class="fld wide"><span>투자 논리 한 줄</span><input id="hthesis"></label><button class="btn pri" data-act="lhold">추가</button></details>
+  <details class="lform" id="shotform"><summary>잔고 화면 캡처로 넣기</summary><p>증권사 앱의 잔고 화면을 캡처해 고르면 종목, 수량, 평균 단가를 읽어요. 캡처와 읽은 글은 이 휴대폰 안에서만 쓰고 어디로도 보내지 않아요. 계좌번호는 읽어도 버려요.</p><label class="btn file">캡처 고르기<input type="file" id="shotin" accept="image/*" hidden></label><div id="shotbox"></div></details>
   <details class="lform"><summary>CSV 불러오기(스케일2)</summary><p>열 이름에 종목명, 보유수량, 평균단가가 있으면 읽어요. 종목코드, 현재가, 업종 열도 있으면 함께 넣어요. 파일은 이 기기 밖으로 나가지 않아요.</p><input id="csvin" type="file" accept=".csv,text/csv"><p id="csvmsg" class="src"></p></details>`;
 }
 function watch() {
   return `${LG.watch.length ? `<ul class="cards">${LG.watch.map((w, i) => `<li class="lcard"><h3>${esc(w.name)} <small>${esc(w.code)}</small></h3><p>${esc(w.thesis)}</p>${w.cond ? `<p class="lcond">${icon('flag')}매수 검토 조건: ${esc(w.cond)}</p>` : ''}<p class="src">추가 ${esc(w.added)}</p><div class="row"><button class="btn sm pri" data-go="check:${esc(w.code)}">매수 전 점검</button><button class="btn sm danger" data-act="lwdel" data-i="${i}">빼기</button></div></li>`).join('')}</ul>` : '<p class="empty">관심 종목이 없어요. 사기 전에 이유와 조건을 먼저 적어 두는 곳이에요.</p>'}
-  <details class="lform" open><summary>관심 종목 추가</summary><div class="grid">${field('wname', '종목명')}${field('wcode', '종목코드')}</div><label class="fld wide"><span>투자 논리(왜 관심이 있나)</span><input id="wthesis"></label><label class="fld wide"><span>매수 검토 조건(예: PER 10배 이하, 다음 실적 공시 뒤)</span><input id="wcond"></label><button class="btn pri" data-act="lwatch">추가</button></details>`;
+  <details class="lform" open><summary>관심 종목 추가</summary><div class="grid">${ac('wname', '종목명')}${field('wcode', '종목코드')}</div>${hint('whint')}<label class="fld wide"><span>투자 논리(왜 관심이 있나)</span><input id="wthesis"></label><label class="fld wide"><span>매수 검토 조건(예: PER 10배 이하, 다음 실적 공시 뒤)</span><input id="wcond"></label><button class="btn pri" data-act="lwatch">추가</button></details>`;
 }
 function log() {
   const J = [...LG.journal].sort((a, b) => b.date.localeCompare(a.date) || b.n - a.n);
   return `${J.length ? `<ul class="jlist">${J.map((j) => `<li class="${j.side}"><span class="tag ${j.paper ? 'paper' : 'real'}">${j.paper ? '모의' : '실제'}</span><b>${esc(j.date)} ${esc(j.name)} ${j.side === 'buy' ? '매수' : '매도'}</b><span>${won(j.price)}원 × ${won(j.qty)}주 · 비용 ${won((j.fee ?? 0) + (j.tax ?? 0))}원</span>${j.why ? `<small>근거: ${esc(j.why)}</small>` : ''}${j.stop ? `<small>손절 ${won(j.stop)} · 목표 ${won(j.target)}${j.score !== null && j.score !== undefined ? ` · 체크리스트 ${j.score}점` : ''}</small>` : ''}${j.warn?.length ? `<small class="warn">${j.warn.map(esc).join(' / ')}</small>` : ''}</li>`).join('')}</ul>` : '<p class="empty">아직 기록이 없어요.</p>'}
-  <details class="lform"><summary>실제 매매 기록하기</summary><div class="grid">${field('jname', '종목명')}${field('jcode', '종목코드')}<label class="fld"><span>구분</span><select id="jside"><option value="buy">매수</option><option value="sell">매도</option></select></label><label class="fld"><span>시장</span><select id="jmkt"><option>KOSPI</option><option>KOSDAQ</option><option>KONEX</option></select></label>${field('jprice', '체결가(원)', '', 'number')}${field('jqty', '수량', '', 'number')}${field('jdate', '날짜', today(), 'date')}${field('jstop', '손절가(원)', '', 'number')}${field('jtarget', '목표가(원)', '', 'number')}${field('jscore', '체크리스트 점수', '', 'number')}</div><label class="fld wide"><span>근거</span><input id="jwhy"></label><button class="btn pri" data-act="lrecord">기록</button>${src(`비용은 수수료 ${(LG.rules.fee * 100).toFixed(3)}%와 증권거래세로 계산해요. ${L.TAX_ASOF}`)}</details>`;
+  <details class="lform"><summary>실제 매매 기록하기</summary><div class="grid">${ac('jname', '종목명')}${field('jcode', '종목코드')}<label class="fld"><span>구분</span><select id="jside"><option value="buy">매수</option><option value="sell">매도</option></select></label><label class="fld"><span>시장</span><select id="jmkt"><option>KOSPI</option><option>KOSDAQ</option><option>KONEX</option></select></label>${field('jprice', '체결가(원)', '', 'number')}${field('jqty', '수량', '', 'number')}${field('jdate', '날짜', today(), 'date')}${field('jstop', '손절가(원)', '', 'number')}${field('jtarget', '목표가(원)', '', 'number')}${field('jscore', '체크리스트 점수', '', 'number')}</div>${hint('jhint')}<label class="fld wide"><span>근거</span><input id="jwhy"></label><button class="btn pri" data-act="lrecord">기록</button>${src(`비용은 수수료 ${(LG.rules.fee * 100).toFixed(3)}%와 증권거래세로 계산해요. ${L.TAX_ASOF}`)}</details>`;
 }
 function rules() {
   const R = LG.rules, num = (k, n, u) => field(`r_${k}`, `${n}${u ? ` (${u})` : ''}`, R[k], 'number', 'step="any"');
@@ -59,7 +92,7 @@ export function paper() {
   return `<section class="lsum"><div><small>모의 평가액</small><b>${won(V.total)}원</b></div><div><small>현금</small><b>${won(V.cash)}원</b></div><div><small>수익률</small><b class="${ret > 0 ? 'up' : ret < 0 ? 'dn' : ''}">${pct(ret)}</b></div></section>
   ${flagList(L.flags(LG, V))}
   ${V.rows.length ? `<ul class="cards">${V.rows.map((r) => `<li class="lcard"><h3>${esc(r.name)} <small>${esc(r.code)}</small></h3><p>${won(r.qty)}주 · 평균 ${won(r.avg)}원 · 시세 ${r.price ? `${won(r.price)}원(${esc(r.asof)})` : '미입력'} · ${pct(r.pl)}</p><p class="src">손절 ${won(r.stop)} · 목표 ${won(r.target)}</p><div class="row">${field(`sp_${esc(r.code)}`, '매도가(원)', r.price ?? '', 'number')}<button class="btn sm" data-act="psell" data-code="${esc(r.code)}" data-name="${esc(r.name)}" data-qty="${r.qty}">전량 매도</button></div></li>`).join('')}</ul>` : ''}
-  <section class="lform"><h2 class="sh">주문</h2><div class="grid">${field('oname', '종목명', pre.name ?? '')}${field('ocode', '종목코드', pre.code ?? '')}<label class="fld"><span>시장</span><select id="omkt"><option>KOSPI</option><option>KOSDAQ</option><option>KONEX</option></select></label>${field('oprice', '종가(원)', '', 'number')}${field('odate', '종가 날짜', today(), 'date')}${field('ostop', '손절가(원)', '', 'number')}${field('otarget', '목표가(원)', '', 'number')}${field('oqty', '수량', '', 'number')}${field('oscore', '체크리스트 점수', pre.score ?? '', 'number')}</div><label class="fld wide"><span>매수 근거(틀렸다고 볼 조건까지)</span><input id="owhy"></label><div class="row"><button class="btn" data-act="psize">수량 계산(내 규칙)</button><button class="btn pri" data-act="pbuy">모의 매수</button></div><p id="omsg" class="calc-out"></p>${src(`체결은 입력한 종가로 하고 수수료와 증권거래세를 빼요. ${L.TAX_ASOF}`)}</section>
+  <section class="lform"><h2 class="sh">주문</h2><div class="grid">${ac('oname', '종목명', pre.name ?? '')}${field('ocode', '종목코드', pre.code ?? '')}<label class="fld"><span>시장</span><select id="omkt"><option>KOSPI</option><option>KOSDAQ</option><option>KONEX</option></select></label>${field('oprice', '종가(원)', '', 'number')}${field('odate', '종가 날짜', today(), 'date')}${field('ostop', '손절가(원)', '', 'number')}${field('otarget', '목표가(원)', '', 'number')}${field('oqty', '수량', '', 'number')}${field('oscore', '체크리스트 점수', pre.score ?? '', 'number')}</div>${hint('ohint')}<label class="fld wide"><span>매수 근거(틀렸다고 볼 조건까지)</span><input id="owhy"></label><div class="row"><button class="btn" data-act="psize">수량 계산(내 규칙)</button><button class="btn pri" data-act="pbuy">모의 매수</button></div><p id="omsg" class="calc-out"></p>${src(`체결은 입력한 종가로 하고 수수료와 증권거래세를 빼요. ${L.TAX_ASOF}`)}</section>
   ${st ? `<section class="lform"><h2 class="sh">모의 성과</h2>${statRows(st)}</section>` : ''}
   <p class="src">가상 현금 ${won(LG.paper.start)}원으로 시작했어요. <button class="btn sm danger" data-act="preset">모의 계좌 처음부터</button></p>`;
 }
@@ -88,14 +121,23 @@ export function today_(D, S) {
 // 단추와 입력. main.js의 ACT에 합쳐진다
 export function acts({ render, go }) {
   const back = (msg) => { save(); render(); if (msg) toast(msg); };
-  loadMarket().then((ok) => { if (ok && document.querySelector('.adv-wait')) render(); });
-  const find = (k) => LG.holdings.find((h) => h.code === k || h.name === k) ?? LG.watch.find((h) => h.code === k || h.name === k) ?? L.positions(LG.journal, true).find((h) => h.code === k || h.name === k);
+  loadMarket().then((ok) => { if (ok && document.querySelector('.adv-wait')) render(); }); warm(render);
+  const find = (k) => LG.holdings.find((h) => h.code === k || h.name === k) ?? (byName(k) || byCode(k) ? { code: (byName(k) || byCode(k))[0], name: (byName(k) || byCode(k))[1] } : null) ?? LG.watch.find((h) => h.code === k || h.name === k) ?? L.positions(LG.journal, true).find((h) => h.code === k || h.name === k);
   return {
     ...adviseActs({ get: () => LG, set: (x) => { LG = x; }, back, today }),
     lprice() { const k = val('pcode'), p = Number(val('pval')), d = val('pdate') || today(), h = find(k); if (!k || !(p > 0)) return toast('종목과 종가를 넣어 주세요.'); const code = h?.code ?? k; LG = { ...LG, prices: { ...LG.prices, [code]: { p, d } } }; back(`${h?.name ?? k} 시세 ${won(p)}원(${d}) 저장`); },
-    lhold() { const name = val('hname'), qty = Number(val('hqty')), avg = Number(val('havg')); if (val('hcash')) LG = { ...LG, cash: Number(val('hcash')) }; if (!name || !(qty > 0) || !(avg > 0)) { if (val('hcash')) return back('현금 저장'); return toast('종목명, 수량, 평균 단가를 넣어 주세요.'); } const code = val('hcode') || name; LG = { ...LG, holdings: [...LG.holdings.filter((h) => h.code !== code), { code, name, qty, avg, sector: val('hsector'), stop: Number(val('hstop')) || null, target: Number(val('htarget')) || null, thesis: val('hthesis'), date: today() }] }; back(`${name} 추가`); },
+    lhold() { const name = val('hname'), qty = Number(val('hqty')), avg = Number(val('havg')); if (val('hcash')) LG = { ...LG, cash: Number(val('hcash')) }; if (!name || !(qty > 0) || !(avg > 0)) { if (val('hcash')) return back('현금 저장'); return toast('종목명, 수량, 평균 단가를 넣어 주세요.'); } const code = val('hcode') || byName(name)?.[0] || name; LG = { ...LG, holdings: [...LG.holdings.filter((h) => h.code !== code), { code, name, qty, avg, sector: val('hsector') || byCode(code)?.[3] || '', stop: Number(val('hstop')) || null, target: Number(val('htarget')) || null, thesis: val('hthesis'), date: today() }] }; back(`${name} 추가`); warm(render); },
+    lexit() { const e = exits({ avg: Number(val('havg')), qty: Number(val('hqty')), px: pxNow(val('hcode')), last: byCode(val('hcode'))?.[4], stopPct: LG.rules.stopPct, capital: LG.profile?.capital ?? 0 }); if (!e) return toast('평균 단가를 먼저 넣어 주세요.'); $('#hstop').value = e.state === 'below' ? e.reStop : e.stop; $('#htarget').value = e.target; toast('제안한 손절가와 목표가를 넣었어요. 고쳐도 돼요'); },
+    lshot() {
+      const rows = [...document.querySelectorAll('[data-srow]')].map((tr) => ({ on: tr.querySelector('[data-s=on]').checked, name: tr.querySelector('[data-s=name]').value.trim(), qty: Number(tr.querySelector('[data-s=qty]').value), avg: Number(tr.querySelector('[data-s=avg]').value.replace(/[,\s원]/g, '')) })).filter((r) => r.on);
+      const bad = rows.find((r) => !r.name || !(r.qty > 0) || !(r.avg > 0)); if (bad) return toast(`${bad.name || '이름 없는 줄'}: 이름, 수량, 평균 단가를 확인해 주세요.`); if (!rows.length) return toast('넣을 종목을 골라 주세요.');
+      const d = today(); let hs = [...LG.holdings];
+      if ($('#shotdrop')?.checked) hs = hs.filter((h) => rows.some((r) => (byName(r.name)?.[0] ?? r.name) === h.code));
+      for (const r of rows) { const x = byName(r.name), code = x?.[0] ?? r.name, old = hs.find((h) => h.code === code); hs = [...hs.filter((h) => h.code !== code), { ...(old ?? {}), code, name: x?.[1] ?? r.name, qty: r.qty, avg: r.avg, sector: old?.sector || x?.[3] || '', date: d, thesis: old?.thesis ?? '', ...(old && old.avg === r.avg ? { stop: old.stop ?? null, target: old.target ?? null } : { stop: null, target: null }) }]; } // 평균 단가가 바뀌면 예전 손절가·목표가는 맞지 않아 지우고 새로 제안한다
+      LG = { ...LG, holdings: hs }; warmed = false; back(`${rows.length}종목을 보유 종목에 넣었어요`); warm(render);
+    },
     ldel(b) { const c = b.dataset.code; if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.classList.add('sure'); return toast('한 번 더 누르면 지워요.'); } LG = { ...LG, holdings: LG.holdings.filter((h) => h.code !== c) }; back('지웠어요'); },
-    lwatch() { const name = val('wname'); if (!name) return toast('종목명을 넣어 주세요.'); LG = { ...LG, watch: [...LG.watch, { code: val('wcode') || name, name, thesis: val('wthesis'), cond: val('wcond'), added: today() }] }; back(`${name} 관심 종목 추가`); },
+    lwatch() { const name = val('wname'); if (!name) return toast('종목명을 넣어 주세요.'); LG = { ...LG, watch: [...LG.watch, { code: val('wcode') || byName(name)?.[0] || name, name, thesis: val('wthesis'), cond: val('wcond'), added: today() }] }; back(`${name} 관심 종목 추가`); },
     lwdel(b) { LG = { ...LG, watch: LG.watch.filter((_, i) => i !== Number(b.dataset.i)) }; back('뺐어요'); },
     lrecord() { const r = L.record(LG, { name: val('jname'), code: val('jcode') || val('jname'), side: val('jside'), market: val('jmkt'), price: val('jprice'), qty: val('jqty'), date: val('jdate'), stop: val('jstop'), target: val('jtarget'), score: val('jscore'), why: val('jwhy') }, today()); if (r.err) return toast(r.err); LG = r.L; back('기록했어요'); },
     lrules() { const R = { ...LG.rules }; for (const k of ['riskPct', 'maxWeight', 'maxSector', 'stopPct', 'rebalMonths', 'minScore']) { const v = Number(val(`r_${k}`)); if (Number.isFinite(v) && v >= 0) R[k] = v; } const f = Number(val('r_fee')); if (f >= 0 && f < 1) R.fee = f / 100; R.check = R.check.map((c, i) => ({ ...c, on: !!$(`[data-rcheck="${i}"]`)?.checked })); LG = { ...LG, rules: R }; back('규칙을 저장했어요'); },
@@ -111,10 +153,37 @@ export function acts({ render, go }) {
   };
 }
 const score = () => document.querySelectorAll('#cklist [data-ck]:checked').length;
+const MK = { KOSPI: '코스피', KOSDAQ: '코스닥', KONEX: '코넥스' };
+function fillFrom(id) { // 이름이나 코드를 넣으면 짝이 되는 칸을 채운다
+  const nameId = AC[id] ? id : Object.keys(AC).find((k) => AC[k][0] === id); if (!nameId) return; const [cId, sId, mId, hId] = AC[nameId];
+  const x = id === nameId ? byName(val(nameId)) : byCode(val(cId)); const h = $(`#${hId}`);
+  if (!x) { if (h) h.textContent = names() && val(nameId).length >= 2 ? '목록에 없는 이름이에요. 코드는 직접 넣어 주세요.' : ''; return; }
+  if (id === nameId) $(`#${cId}`).value = x[0]; else $(`#${nameId}`).value = x[1];
+  if (sId) { $(`#${sId}`).value = x[3] ?? ''; $(`#${sId}`).placeholder = x[3] ? '' : '업종 자료 아직 없음'; }
+  if (mId && $(`#${mId}`) && [...$(`#${mId}`).options].some((o) => o.value === x[2])) $(`#${mId}`).value = x[2];
+  if (h) h.textContent = `${x[0]} · ${MK[x[2]] ?? x[2]} · 업종 ${x[3] ?? '자료 아직 없음'} · ${x[5]} 종가 ${won(x[4])}원`;
+  if (nameId === 'hname') stockPx(x[0]).then(() => preview());
+}
+function preview() { // 수량·평균 단가를 넣으면 손절가·목표가를 바로 제안한다
+  const box = $('#hexit'); if (!box) return; const avg = Number(val('havg')), code = val('hcode'), x = byCode(code);
+  const e = exits({ avg, qty: Number(val('hqty')), px: pxNow(code), last: x?.[4], stopPct: LG.rules.stopPct, capital: LG.profile?.capital ?? 0 });
+  if (!e) { box.hidden = true; return; } box.hidden = false;
+  box.innerHTML = `<p><b>제안 손절가 ${won(e.stop)}원</b>(평균 단가 대비 -${e.pct}%) · <b>목표가 ${won(e.target)}원</b>(손절폭의 2배) <span class="tag warn">검증 전</span></p><p class="src">${esc(e.basis)}${e.loss ? ` · 손절하면 약 ${won(e.loss)}원 손실${e.lossPct ? `(총 투자금의 ${e.lossPct}%)` : ''}` : ''}</p>${e.note ? `<p class="${e.state === 'below' ? 'dn' : 'up'}">${esc(e.note)}</p>` : ''}<button class="btn sm" data-act="lexit">이 값으로 채우기</button>`;
+}
 export function onInput(e) { // 체크리스트 점수를 바로 보여 준다
+  const id = e.target.id; if (AC[id] || Object.values(AC).some((a) => a[0] === id)) fillFrom(id); if (['hqty', 'havg', 'hcode', 'hname'].includes(id)) preview();
   if (e.target.matches('#cklist [data-ck]')) { const n = score(), all = document.querySelectorAll('#cklist [data-ck]').length; $('#ckscore').textContent = `${n} / ${all}점 · 내 기준 ${LG.rules.minScore}점${n < LG.rules.minScore ? ' 미달' : ''}`; }
 }
-export async function onFile(e, render) { // CSV 불러오기
+export async function onFile(e, render) { // CSV 불러오기, 잔고 캡처 읽기
+  if (e.target.id === 'shotin' && e.target.files?.[0]) {
+    const box = $('#shotbox'), f = e.target.files[0]; e.target.value = ''; const step = (t) => { if (box) box.innerHTML = `<p class="src">${esc(t)}</p>`; };
+    try {
+      const N = await loadNames(), { read } = await import('./shot.js'), r = await read(f, N?.list ?? [], step);
+      box.innerHTML = r.rows.length ? `<p>읽은 값을 확인하고 틀린 곳은 고쳐 주세요. 넣기 전에는 아무것도 저장하지 않아요.</p><ul class="srows">${r.rows.map((x) => `<li data-srow><label class="son"><input type="checkbox" data-s="on" checked> 넣기</label><label class="fld wide"><span>종목명 <small>${esc(x.code)}${x.sure.length ? ` · ${esc(x.sure.join(', '))}` : ''}</small></span><input data-s="name" list="stocks" value="${esc(x.name)}"></label><div class="grid"><label class="fld"><span>수량</span><input data-s="qty" inputmode="numeric" value="${x.qty ?? ''}"></label><label class="fld"><span>평균 단가(원)</span><input data-s="avg" inputmode="decimal" value="${x.avg ?? ''}"></label></div></li>`).join('')}</ul><label class="son"><input type="checkbox" id="shotdrop"> 캡처에 없는 기존 보유 종목은 지우기</label><button class="btn pri" data-act="lshot">확인한 종목 넣기</button><p class="src">글자 읽기는 틀릴 수 있어요. 특히 영문이 섞인 이름과 '주'·'원' 글자 옆 숫자를 한 번 더 봐 주세요.</p>` : '<p>캡처에서 종목 이름을 찾지 못했어요. 종목명과 수량, 평균 단가가 한 화면에 보이게 다시 캡처해 주세요.</p>';
+      stockList();
+    } catch (err) { step(`읽지 못했어요. ${err?.message ?? ''}`); }
+    return true;
+  }
   if (e.target.id !== 'csvin' || !e.target.files?.[0]) return false; const r = L.parseCsv(await e.target.files[0].text());
   if (r.err) { $('#csvmsg').textContent = `${r.err}${r.head ? ` (찾은 열: ${r.head.join(', ')})` : ''}`; return true; }
   const d = today(), prices = { ...LG.prices }; for (const [c, p] of Object.entries(r.prices)) prices[c] = { p, d };

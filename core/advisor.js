@@ -139,3 +139,20 @@ export function issues(market, codes) {
   return out.sort((a, b) => b.date.localeCompare(a.date));
 }
 function won(v) { return Number.isFinite(v) ? Math.round(v).toLocaleString('ko-KR') : '-'; }
+
+// 5. 보유 종목의 손절가·목표가. 평균 단가 기준으로 14일 평균 진폭의 2배(4~15%)를 손절폭으로 잡고, 목표는 손절폭의 2배 위.
+// px: 종목별 시세 [날짜, 시가, 고가, 저가, 종가, 거래량] (없으면 기본 손절률), last: 최근 종가(없어도 됨)
+export function exits({ avg, qty = 0, px = null, last = null, stopPct = 8, capital = 0 }) {
+  if (!(avg > 0)) return null;
+  let atrPct = null;
+  if (px && px.length >= 15) { const tr = []; for (let i = px.length - 14; i < px.length; i++) { const [, , h, l] = px[i], c0 = px[i - 1][4]; tr.push(Math.max(h - l, Math.abs(h - c0), Math.abs(l - c0))); } atrPct = tr.reduce((a, b) => a + b, 0) / tr.length / px[px.length - 1][4]; }
+  const pct = atrPct !== null ? clamp(atrPct * 2 * 100, 4, 15) : clamp(stopPct, 4, 15), stop = down(avg * (1 - pct / 100)), target = near(avg + (avg - stop) * 2);
+  const loss = qty > 0 ? Math.round((avg - stop) * qty) : null, out = { stop, target, pct: +pct.toFixed(1), basis: atrPct !== null ? `최근 14거래일 평균 진폭 ${(atrPct * 100).toFixed(1)}%의 2배` : `자료가 부족해 내 규칙의 손절률 ${pct}%`, loss, lossPct: loss && capital > 0 ? +(loss / capital * 100).toFixed(1) : null, state: 'ok', note: '', verified: false };
+  if (last > 0 && last <= stop) {
+    const re = down(last * (1 - pct / 100));
+    Object.assign(out, { state: 'below', reStop: re, note: `지금 종가 ${won(last)}원이 이미 손절가 ${won(stop)}원 아래예요(평균 단가 대비 ${((last / avg - 1) * 100).toFixed(1)}%). 규칙대로라면 정리를 검토할 때예요. 계속 들고 간다면 지금 가격 기준 새 손절가는 ${won(re)}원이고, 그 경우 손실이 더 커질 수 있다는 걸 알고 정해야 해요.` });
+  } else if (last > 0 && last >= target) {
+    Object.assign(out, { state: 'above', note: `지금 종가 ${won(last)}원이 이미 목표가 ${won(target)}원을 넘었어요. 절반을 팔거나, 손절가를 평균 단가(${won(avg)}원) 위로 올려 이익을 지키는 방법이 있어요.` });
+  }
+  return out;
+}
