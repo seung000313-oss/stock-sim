@@ -1,0 +1,50 @@
+/* 첫 화면 사무실 그림. 도트 하나 = 화면 1칸(--k:1) */
+.rfloor{position:relative;display:grid;grid-template-rows:minmax(var(--rh,240px),1.15fr) 44px minmax(var(--rh,240px),1fr);min-width:1108px;height:100%;padding-bottom:14px;background:url(../assets/room/floor.webp) 0 100%/192px 96px;image-rendering:pixelated}
+.rrow{display:flex;min-height:0}.rrow.up{background:url(../assets/room/wall.webp) 0 calc(100% - 80px)/80px 320px repeat-x}.rrow.down{gap:0 8px}
+.rglass{flex:0 0 12px;margin:0 -2px;z-index:2;background:url(../assets/room/glass.webp) 0 100%/12px 320px no-repeat}
+/* 복도는 벽 없이 같은 바닥 위에 깔린 러너로만 보인다 */
+.rhall{position:relative;z-index:1;pointer-events:none;background:url(../assets/room/runner.webp) 0 14px/84px 24px repeat-x}
+.rhall::before{content:"";position:absolute;left:0;right:0;top:-54px;height:90px;background:url(../assets/room/hall-items.webp) 50% 0/1132px 90px no-repeat}
+.rpass{position:relative;flex:0 0 40px}.rpass::before{content:"";position:absolute;left:8px;width:24px;top:-7px;bottom:-14px;background:url(../assets/room/runner-v.webp) 0 0/24px 84px repeat-y}
+.rart{--k:1;position:relative;display:block;min-width:0;overflow:visible}
+.rart.wide{--w0:720px;flex:352 0 352px}.rart.small{--w0:360px;flex:184 0 184px}.down .rart.small{flex:174 0 174px}
+.rgo,.rclip{position:absolute;inset:0;display:block;width:100%;overflow:hidden}
+/* 넓을 때만 보이는 물건 */
+.rfloor .rart{container-type:inline-size;background:none;box-shadow:none}.rextra{display:none}
+@container (min-width:276px){.small .rextra{display:block}}@container (min-width:530px){.wide .rextra{display:block}}
+.rsign{position:absolute;left:7px;top:5px;z-index:3;display:flex;align-items:center;gap:7px;max-width:calc(100% - 12px);min-height:22px;padding:0 8px;background:#1b1a3a;color:#fff4dc;box-shadow:0 0 0 2px #c39262,0 0 0 4px #1b1a3a;white-space:nowrap}
+.rsign::after{content:"";position:absolute;inset:-10px -6px}
+.rsign b{font:700 .9375rem/1.35 var(--head)}.rsign small{font-size:.75rem;color:#d9cfc4}.rsign i{font-style:normal;font-size:.75rem;font-weight:700;padding:0 6px;background:var(--yel);color:#1b1a3a}.rsign i.risk{background:var(--red);color:#fff}
+.rart.small .rsign small{display:none}
+.rin{position:absolute;bottom:0;left:round(down,calc(50% - var(--w0)*var(--k)/2),1px);width:calc(var(--w0)*var(--k));height:calc(320px*var(--k))}
+.rin img{position:absolute;left:0;top:0;width:100%;height:100%;image-rendering:pixelated;pointer-events:none;max-width:none}
+.rin .rsit{left:calc(var(--x)*var(--k)*1px);top:calc(var(--y)*var(--k)*1px);width:calc(128px*var(--k));height:calc(192px*var(--k));clip-path:inset(0 0 calc((192 - var(--crop))*var(--k)*1px) 0)}
+.rhit{position:absolute;left:calc((var(--x) - 54)*var(--k)*1px);top:calc((var(--y) - 128)*var(--k)*1px);width:calc(108px*var(--k));height:calc(176px*var(--k))}
+.rhit:active{background:#ffffff1f}
+.rtag{position:absolute;left:50%;top:calc(128px*var(--k) - 2px);transform:translateX(-50%);display:flex;gap:5px;align-items:baseline;white-space:nowrap;padding:1px 7px 1px 6px;background:#1b1a3a;color:#fff4dc;box-shadow:0 0 0 1px #c39262,0 0 0 2px #1b1a3a;border-left:5px solid var(--c)}
+.rtag b{font-size:.875rem;line-height:1.4}.rtag small{font-size:.75rem;color:#d9cfc4;line-height:1.4}
+.rchip{position:absolute;left:calc(var(--x)*var(--k)*1px);top:calc(var(--y)*var(--k)*1px + 6px);transform:translate(-50%,-100%);white-space:nowrap;padding:1px 7px;background:var(--yel);color:var(--ink);font-size:.78rem;font-weight:700;line-height:1.35;box-shadow:0 0 0 2px var(--ink);pointer-events:none}
+.rchip.risk{background:var(--red);color:#fff}.rchip.info{background:var(--blue);color:#fff}.rchip.mute{background:#e4e8ef;color:var(--sub);font-weight:600}
+.rboard{position:absolute;left:calc(var(--x)*var(--k)*1px);top:calc(var(--y)*var(--k)*1px);width:calc(var(--w)*var(--k)*1px);height:calc(var(--h)*var(--k)*1px);display:grid;place-content:center;justify-items:center;text-align:center;font-size:.8125rem;line-height:1.25;color:var(--ink);font-weight:600;text-wrap:balance}
+.rboard.dark{color:#fff}.rboard small{font-size:.75rem;font-weight:400;opacity:.92}.rboard b{font:700 1.25rem/1.1 var(--head);font-variant-numeric:tabular-nums}
+.rboard.dark .up{color:#ff8a80}.rboard.dark .dn{color:#8fb4ff}
+/* 휴대폰은 세로로 길지 않게 한 층을 옆으로 밀어 본다 */
+.ofloorw{isolation:isolate;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none;background:#a89283}.ofloorw::-webkit-scrollbar{display:none}
+.ofloor{display:block;padding:0;height:100%}
+.ofloorw{height:calc(var(--rh)*2 + 58px)}.obody{--rh:clamp(240px,calc((100svh - 313px - max(0px, env(safe-area-inset-bottom) - 22px))/2),320px)} /* 313px: 머리말 56 + 창 128 + 복도 58 + 단추 줄 71 */
+/* 창밖: 도시 그림 위에 창틀을 덮는다 */
+.owin{height:128px;image-rendering:pixelated;border-bottom-width:0;background:var(--sky,#8fc0de) var(--city) calc(50% + var(--sx,0px)) 100%/960px 190px repeat-x}
+.owin .ocity{display:none}.owin::after{background:url(../assets/room/window.webp) calc(50% + var(--sx,0px)*2.857) 100%/240px 190px repeat-x;opacity:1}
+.owin.sky-day{--sky:#8fc0de;--city:url(../assets/room/city-day.webp)}.owin.sky-dusk{--sky:#6a5a8c;--city:url(../assets/room/city-dusk.webp)}.owin.sky-night{--sky:#1f2748;--city:url(../assets/room/city-night.webp)}
+/* 아래 구역 단추도 방 표지판과 같은 모양 */
+.ozones{background:#5b3638;border-top-color:#1b1a3a;gap:10px}.ozones button{background:#1b1a3a;color:#fff4dc;box-shadow:0 0 0 2px #c39262,0 0 0 4px #1b1a3a;margin:4px 2px}.ozones button.on{background:var(--yel);color:#1b1a3a}
+@media (max-width:899px){.oboard{top:6px;padding:4px 10px 5px;gap:0 8px}.oboard small{font-size:.75rem;line-height:1.4}.oboard .asof{display:none}.otick{flex-wrap:nowrap;white-space:nowrap}.otick b,.otick em{font-size:.9375rem}.otick i{font-size:.75rem}.oclk{font-size:1.0625rem;white-space:nowrap}}
+@media (min-width:900px){
+  /* 화면 높이에 맞춰 창과 방을 줄인다. 더 낮으면 세로로 밀리고 단추 줄은 아래에 붙어 있다. --top: 사이트 머리말 높이 */
+  .office{--wh:clamp(124px,calc(100vh - var(--top) - 670px),176px)}
+  .owin{height:var(--wh)}.obody{--rh:240px;height:max(560px,calc(100vh - var(--top) - var(--wh) - 74px))}
+  .oboard{top:8px;padding-block:5px 6px}.ozones{position:sticky;bottom:0;padding-block:6px}.ofloorw{height:100%}
+  .oroster{background:#5b3638}.oface b{color:#fff4dc}.oface img{background:#a8b0c4}
+  .rart.wide .rsign small{display:inline}
+}
+@media (min-width:1500px){.rart.small .rsign small{display:inline}}

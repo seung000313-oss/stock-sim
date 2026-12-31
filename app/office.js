@@ -2,6 +2,7 @@
 // 상태 표시는 실제 상태(새 공시, 손절가 근접, 복습할 문제 등)가 있을 때만 붙인다. 숫자가 없으면 아무것도 붙이지 않는다.
 import { headline, line } from '../core/markets.js';
 import * as L from '../core/ledger.js';
+import { floorHtml, mountFloor } from './floor.js';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 // 방: 이름, 들어 있는 메뉴, 이동할 곳. 책상 방에는 담당 동료가 앉는다
@@ -32,6 +33,14 @@ function room(r, C, S) {
   const rc = S.room[r.id];
   return `<section class="oroom r-${r.id}" data-zone="${r.id}" style="grid-area:${r.id}"><button class="ohead" data-go="${rc?.go ?? r.go}"><b>${r.name}</b><small>${r.sub}</small>${chip(rc)}</button>${body}</section>`;
 }
+// 한 층 사무실 그림(3차 디자인). 칠판·화면 글은 실제 상태(S.note, 대표실 수익률)만 쓰고, 없으면 비운다
+function floor2(C, S) {
+  const people = Object.fromEntries(Object.keys(SHORT).filter((d) => C[d]).map((d) => [d, { name: first(C[d].name), role: SHORT[d], color: C[d].color, chip: S.who[d], go: S.who[d]?.go }])), B = S.boss ?? {};
+  const boards = { ...S.note, boss: `<small>보유 수익률</small><b class="${B.ret > 0 ? 'up' : B.ret < 0 ? 'dn' : ''}">${esc(B.retText ?? '-')}</b>${B.short ? `<small>${esc(B.short)}</small>` : ''}` };
+  for (const k of Object.keys(boards)) if (k !== 'boss') boards[k] = boards[k] ? esc(boards[k]) : '';
+  return floorHtml(ROOMS.map((r) => ({ ...r, chip: S.room[r.id] })), people, boards, 'assets/room/');
+}
+const skyOf = (now) => { const h = new Date(now + 9 * 36e5).getUTCHours(); return h >= 7 && h < 17 ? 'day' : h >= 17 && h < 19 ? 'dusk' : 'night'; };
 function furniture(r, S) { // 사람 없는 방은 가구 그림과 한 줄 요약
   const b = S.boss ?? {};
   if (r.id === 'boss') return `<button class="ofurn boss" data-go="ledger:hold"><i class="bdesk"></i><span class="bnum"><small>보유 수익률</small><b class="${b.ret > 0 ? 'up' : b.ret < 0 ? 'dn' : ''}">${b.retText ?? '-'}</b><small>${esc(b.note ?? '')}</small></span></button>`;
@@ -41,11 +50,11 @@ export function officeHtml(C, S = {}, now = Date.now()) {
   S = { who: {}, room: {}, ...S };
   const h = headline(now), ids = ROOMS.flatMap((r) => r.desks ?? []).filter((id) => C[id]), tick = [...(S.tick ?? []).map((t) => `<b>${esc(t.k)}</b><em>${esc(t.v)}</em><i>${esc(t.d)}</i>`), `<b>${h.big}</b><em>${h.at} ${h.big.includes('열림') ? '마감' : '개장'}</em>`], k = new Date(now + 9 * 36e5), clock = `${String(k.getUTCHours()).padStart(2, '0')}:${String(k.getUTCMinutes()).padStart(2, '0')}`;
   return `<div class="office" id="office">
-  <div class="owin${S.weather === 'rain' ? ' rain' : ''}"><canvas class="ocity" width="240" height="60" aria-hidden="true"></canvas>
+  <div class="owin sky-${S.sky ?? skyOf(now)}${S.weather === 'rain' ? ' rain' : ''}"><canvas class="ocity" width="240" height="60" aria-hidden="true"></canvas>
     <div class="oboard" role="status"><span class="otick">${tick[0]}</span><span class="oclk">${clock}</span><small>${esc(line(h.kr, now))}</small><small>${esc(line(h.us, now))}</small>${S.asof ? `<small class="asof">국내 자료는 ${esc(S.asof)} 종가 기준</small>` : ''}<template class="oticks">${tick.slice(1).map((t) => `<span>${t}</span>`).join('')}</template></div>
     ${S.weather ? `<span class="owx">서울 ${esc(S.weatherText ?? '')} · 날씨 Open-Meteo</span>` : ''}</div>
   <div class="obody"><aside class="oroster" aria-label="동료">${ids.map((id) => `<button class="oface" data-go="${S.who[id]?.go ?? ROOMS.find((r) => r.desks?.includes(id))?.go ?? 'tales'}" data-who="${id}" style="--c:${C[id].color}"><img src="assets/cast/${id}-3.webp" alt=""><b>${esc(first(C[id].name))}</b>${chip(S.who[id])}</button>`).join('')}</aside>
-    <div class="ofloorw"><div class="ofloor" id="ofloor">${ROOMS.map((r) => room(r, C, S)).join('')}<i class="ogate" aria-hidden="true"></i></div></div></div>
+    <div class="ofloorw"><div class="ofloor" id="ofloor">${floor2(C, S)}</div></div></div>
   <nav class="ozones" aria-label="구역">${[['all', '전체'], ...ROOMS.map((r) => [r.id, r.name])].map(([id, n]) => `<button data-zone-go="${id}"${id === 'all' ? ' class="on"' : ''}>${n}</button>`).join('')}</nav></div>`;
 }
 
@@ -70,7 +79,7 @@ export function mountOffice(root, now = Date.now(), mood = '') {
   stopOffice(); wrap = root.querySelector('#office'); if (!wrap) return; const cv = wrap.querySelector('.ocity'); city(cv, now, mood);
   const tk = wrap.querySelector('.otick'), list = [tk.innerHTML, ...[...wrap.querySelector('.oticks').content.children].map((e) => e.innerHTML)]; let i = 0;
   if (list.length > 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches) timer = setInterval(() => { if (!tk.isConnected) return stopOffice(); i = (i + 1) % list.length; tk.innerHTML = list[i]; }, 4000); // 전광판은 4초마다 다음 지표
-  const floor = wrap.querySelector('#ofloor'), fw = wrap.querySelector('.ofloorw');
+  const floor = wrap.querySelector('#ofloor'), fw = wrap.querySelector('.ofloorw'), toRoom = mountFloor(fw, wrap.querySelector('.owin'));
   wrap.addEventListener('click', (e) => {
     const b = e.target.closest('[data-zone-go]'); if (!b) return;
     for (const x of wrap.querySelectorAll('[data-zone-go]')) x.classList.toggle('on', x === b);
@@ -79,8 +88,8 @@ export function mountOffice(root, now = Date.now(), mood = '') {
     if (matchMedia('(min-width: 900px)').matches) { // 넓은 화면은 그 방으로 확대
       if (z === 'all' || !r) { floor.style.transform = ''; return; }
       const k = Math.min(2.2, fw.clientWidth / r.offsetWidth * 0.9, fw.clientHeight / r.offsetHeight * 0.9), cx = r.offsetLeft + r.offsetWidth / 2, cy = r.offsetTop + r.offsetHeight / 2;
-      floor.style.transform = `translate(${fw.clientWidth / 2 - cx * k}px, ${fw.clientHeight / 2 - cy * k}px) scale(${k})`;
-    } else (z === 'all' ? wrap : r)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const clampv = (v, box, all) => Math.min(0, Math.max(box - all * k, v)); floor.style.transform = `translate(${clampv(fw.clientWidth / 2 - cx * k, fw.clientWidth, floor.offsetWidth)}px, ${clampv(fw.clientHeight / 2 - cy * k, fw.clientHeight, floor.offsetHeight)}px) scale(${k})`;
+    } else toRoom(z);
   });
 }
 
@@ -104,7 +113,7 @@ export function officeState({ LG, M, log = {}, joined = [], next = '', fresh = 0
     else if (M.rate?.chg20 != null) who.doyun = { t: `국고채 3년 20일 ${M.rate.chg20 > 0 ? '+' : ''}${M.rate.chg20.toFixed(2)}%p`, go: 'today' };
   }
   const paper = V && L.view(LG, 'paper').rows.length; if (paper) who.sera = { t: `모의 보유 ${paper}`, go: 'paper' };
-  const rv = L.unreviewed(LG).length; if (rv) { room.meet = { t: `쓸 복기 ${rv}` }; note.meet = `청산한 매매 ${rv}건이 복기 전이에요`; }
+  const rv = L.unreviewed(LG).length; if (rv) { room.meet = { t: `쓸 복기 ${rv}` }; note.meet = `복기할 매매 ${rv}건`; }
   const wrong = Object.values(log).filter((x) => x[1] < x[0] && !x[3]).length; if (wrong) room.train = { t: `복습 ${wrong}문제` };
   if (next) note.train = `다음 구역: ${next.replace(/^(\d+)-(\d+)$/, '$1장 $2구역')}`;
   if (fresh) room.lounge = { t: '새 이야기' };
@@ -112,7 +121,7 @@ export function officeState({ LG, M, log = {}, joined = [], next = '', fresh = 0
   const fl = F.filter((f) => f.k !== 'price').length + L.flags(LG, L.view(LG, 'paper')).filter((f) => f.k !== 'price').length + rv; if (fl) room.boss = { t: `오늘 확인 ${fl}`, tone: 'risk' };
   const has = V.rows.filter((r) => r.price), cost = has.reduce((a, r) => a + r.avg * r.qty, 0), val = has.reduce((a, r) => a + r.price * r.qty, 0), ret = cost ? val / cost - 1 : null;
   const kospi = M?.index?.list?.find((x) => x.n === '코스피'), kx = kospi?.chg20 != null ? ` · 코스피 20일 ${L.pct(kospi.chg20)}` : '';
-  const boss = ret == null ? { retText: LG.holdings.length ? '시세 대기' : '-', note: LG.holdings.length ? '시세를 불러오는 중이에요' : '보유 종목을 넣으면 보여요' } : { ret, retText: L.pct(ret), note: `${V.rows.length}종목 중 ${has.length}종목 시세 기준${kx}` };
+  const boss = ret == null ? { retText: LG.holdings.length ? '시세 대기' : '-', note: LG.holdings.length ? '시세를 불러오는 중이에요' : '보유 종목을 넣으면 보여요', short: LG.holdings.length ? '시세 불러오는 중' : '보유 종목 없음' } : { ret, retText: L.pct(ret), note: `${V.rows.length}종목 중 ${has.length}종목 시세 기준${kx}`, short: `${V.rows.length}종목 중 ${has.length}종목 기준` };
   const tick = [], st = S.filter((s) => !s.extra && s.px?.length > 1);
   if (M?.fx?.last) tick.push({ k: '원/달러', v: `${M.fx.last[1].toLocaleString('ko-KR', { maximumFractionDigits: 1 })}원`, d: md(M.fx.last[0]) });
   const up = st.filter((s) => s.px.at(-1)[4] > s.px.at(-2)[4]).length, dn = st.filter((s) => s.px.at(-1)[4] < s.px.at(-2)[4]).length;
