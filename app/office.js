@@ -4,6 +4,8 @@ import { headline, line } from '../core/markets.js';
 import * as L from '../core/ledger.js';
 import { themeOf } from './themes.js';
 import { seatMotion } from './seatmotion.js';
+import { seatWalk, woodRoute } from './seatwalk.js';
+const ROUTE = { wood: woodRoute }; // 테마별 걷는 길. 네온 관제실 길은 디자인 스레드 자리표가 오면 더한다
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 // 방: 이름, 들어 있는 메뉴, 이동할 곳. 책상 방에는 담당 동료가 앉는다
@@ -78,13 +80,13 @@ function city(cv, now, mood) {
 }
 const FACE = { serin: 'assets/room/face/serin.webp' }; // 첫 화면 명단은 새 세린 얼굴. 이야기 화면(assets/cast)은 표정 그림이 정해질 때까지 그대로
 const QUIET = ['serin']; // 새 세린 말투는 이야기 화면 그림과 함께 바꾼다. 그때까지 첫 화면 말풍선에서 뺀다
-let wrap = null, timer = 0, still = () => {}, talk = {};
-export function stopOffice() { clearInterval(timer); still(); still = () => {}; wrap = null; }
+let wrap = null, timer = 0, still = () => {}, walk = () => {}, talk = {};
+export function stopOffice() { clearInterval(timer); still(); still = () => {}; walk(); walk = () => {}; wrap = null; }
 export function mountOffice(root, now = Date.now(), mood = '') {
   stopOffice(); wrap = root.querySelector('#office'); if (!wrap) return; const cv = wrap.querySelector('.ocity'); city(cv, now, mood);
   const tk = wrap.querySelector('.otick'), list = [tk.innerHTML, ...[...wrap.querySelector('.oticks').content.children].map((e) => e.innerHTML)]; let i = 0;
   if (list.length > 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches) timer = setInterval(() => { if (!tk.isConnected) return stopOffice(); i = (i + 1) % list.length; tk.innerHTML = list[i]; }, 4000); // 전광판은 4초마다 다음 지표
-  const floor = wrap.querySelector('#ofloor'), fw = wrap.querySelector('.ofloorw'), toRoom = themeOf(wrap.dataset.theme).mountFloor(fw, wrap.querySelector('.owin')); still = seatMotion(floor, talk);
+  const floor = wrap.querySelector('#ofloor'), fw = wrap.querySelector('.ofloorw'), toRoom = themeOf(wrap.dataset.theme).mountFloor(fw, wrap.querySelector('.owin')); still = seatMotion(floor, talk); walk = seatWalk(floor, { route: ROUTE[wrap.dataset.theme], rooms: ROOMS.map((r) => r.id) });
   wrap.addEventListener('click', (e) => {
     const b = e.target.closest('[data-zone-go]'); if (!b) return;
     for (const x of wrap.querySelectorAll('[data-zone-go]')) x.classList.toggle('on', x === b);

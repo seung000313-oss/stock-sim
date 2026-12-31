@@ -67,3 +67,8 @@
 .rsit.smo,.nsit.smo{object-fit:cover;object-position:calc(var(--f,0) * 100% / 3) 0}
 .ssay{position:absolute;left:50%;bottom:calc(100% - 4px);transform:translateX(-50%);width:max-content;max-width:min(180px,44vw);padding:3px 8px;background:#fff;color:var(--ink);font-size:.78rem;font-weight:600;line-height:1.4;text-align:left;white-space:normal;box-shadow:0 0 0 2px var(--ink);z-index:4;pointer-events:none;animation:ssay .2s steps(2)}
 @keyframes ssay{from{opacity:0;translate:0 4px}}
+
+/* 걷는 인물(seatwalk.js): 4열 3줄 그림에서 --row 줄, --col 칸. 발 위치가 --x, --y */
+.swalk{position:absolute;left:0;top:0;width:calc(var(--cw)*1px);height:calc(var(--ch)*1px);transform:translate(calc(var(--x) - 50%),calc(var(--y) - 100%)) scaleX(var(--flip,1));background-repeat:no-repeat;background-size:calc(var(--cw)*4px) calc(var(--ch)*3px);background-position:calc(var(--col,0)*var(--cw)*-1px) calc(var(--row,0)*var(--ch)*-1px);image-rendering:pixelated;pointer-events:none;z-index:3;will-change:transform}
+.rsit.away,.nsit.away{visibility:hidden}
+.ofloor{position:relative}
