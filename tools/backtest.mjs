@@ -55,7 +55,7 @@ for (let i = first; i < days.length; i++) {
 }
 
 const rep = S.report(b, kRows), sells = b.trades.filter((t) => t.side === 'sell'), why = {};
-for (const t of sells) { const k = t.reason.includes('손절') ? '손절' : t.reason.includes('목표가') ? '목표가 절반' : t.reason.includes('20일 평균') ? '20일 평균 이탈' : t.reason.includes('거래일이 지나') ? '보유 기간 끝' : '기타'; why[k] = why[k] ?? { n: 0, pnl: 0 }; why[k].n++; why[k].pnl += t.pnl; }
+for (const t of sells) { const k = t.reason.includes('손절') ? '손절' : t.reason.includes('20일 평균') ? '20일 평균 이탈' : t.reason.includes('목표가') ? '목표가 절반' : t.reason.includes('거래일이 지나') ? '보유 기간 끝' : '기타'; why[k] = why[k] ?? { n: 0, pnl: 0 }; why[k].n++; why[k].pnl += t.pnl; }
 const years = {}; for (const [d, v, k] of b.equity) { const y = d.slice(0, 4); years[y] ??= { s: v, ks: k }; Object.assign(years[y], { e: v, ke: k ?? years[y].ke }); if (years[y].ks == null && k) years[y].ks = k; }
 const out = {
   asof: days.at(-1), from: days[first], to: days.at(-1), verified: false, engine: `core/sim.js v${S.VERSION}`,
