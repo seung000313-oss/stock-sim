@@ -109,7 +109,7 @@ export function glyphs(P, b) {
   let dot = null, digits = 0; for (const r of body) { const w = r.x1 - r.x0; if (w < h * 0.25 && r.top > b.y0 + h * 0.6) dot = digits; else digits++; }
   return { ju, dot, digits, runs: body.length };
 }
-// 손익 글줄 '-564,216원 (-13.5%)', '-35,699 (35.5%)'를 금액·부호·수익률로 나눈다. 쉼표를 점으로 읽거나 '원'·'%'를 다른 글자로 읽어도 견딘다
+// 손익 글줄 '-123,450원 (-12.3%)', '-45,600 (31.2%)'를 금액·부호·수익률로 나눈다. 쉼표를 점으로 읽거나 '원'·'%'를 다른 글자로 읽어도 견딘다
 export function parsePL(t) {
   const u = String(t).replace(/\s+/g, ''), i = u.indexOf('('), mon = i >= 0 ? u.slice(0, i) : u.replace(/\(?[+\-]?\d+(\.\d)?%?\)?$/, ''), pc = i >= 0 ? u.slice(i + 1) : (u.match(/\(?([+\-]?\d+(\.\d)?)%?\)?$/)?.[1] ?? '');
   const amts = moneys(mon); if (!amts.length) return null;
