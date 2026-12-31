@@ -14,7 +14,7 @@ export function seatMotion(root, say = {}) {
   const tick = () => {
     if (!root.isConnected) return stop();
     if (document.hidden) return;
-    const now = performance.now(), live = seats.filter((s) => s.img.classList.contains('smo'));
+    const now = performance.now(), live = seats.filter((s) => s.img.classList.contains('smo') && !s.img.dataset.away); // 걷느라 자리를 비운 사람은 건너뛴다
     for (const s of live) {
       if (s.busy && now > s.busy) { s.busy = 0; set(s, 0); hit(s.who)?.querySelector('.ssay')?.remove(); }
       if (!s.busy && now > s.blink) { set(s, 3); s.busy = now + 160; s.blink = now + span(2500, 6500); }

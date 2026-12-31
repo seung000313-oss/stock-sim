@@ -33,10 +33,10 @@
 @media (min-width:2300px) and (min-height:1400px){.th-neon{--k:2}.th-neon .obody{max-height:1542px}}
 /* 테마 고르기 */
 .tpick{max-width:720px;padding:18px 16px 20px;background:var(--paper);color:var(--ink);box-shadow:var(--box)}.tpick h2{margin:0;font:700 1.25rem/1.35 var(--head)}.tpick p{margin:4px 0 14px;font-size:.9375rem;color:var(--sub)}
-.tlist{display:grid;gap:24px;padding:4px}.tcard{display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px;padding:0 0 10px;background:#1b1a3a;color:#fff4dc;text-align:left;box-shadow:0 0 0 2px #c39262,0 0 0 5px #1b1a3a}
-.tcard img{grid-column:1/-1;display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;image-rendering:pixelated;border-bottom:2px solid #c39262}
-.tcard span{display:grid;padding-left:12px}.tcard b{font:700 1.0625rem/1.4 var(--head)}.tcard small{font-size:.8125rem;color:#d9cfc4}.tcard i{margin-right:12px;padding:3px 10px;font-style:normal;font-size:.875rem;font-weight:700;background:#fff4dc;color:#1b1a3a}
-.tcard[aria-checked=true]{box-shadow:0 0 0 4px var(--yel),0 0 0 7px #1b1a3a}.tcard[aria-checked=true] i{background:var(--yel)}
+.tlist{display:grid;gap:24px;padding:4px}.tpick .tcard{display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px;padding:0 0 10px;background:#1b1a3a;color:#fff4dc;text-align:left;box-shadow:0 0 0 2px #c39262,0 0 0 5px #1b1a3a}
+.tpick .tcard img{grid-column:1/-1;display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;image-rendering:pixelated;border-bottom:2px solid #c39262}
+.tpick .tcard span{display:grid;padding-left:12px}.tpick .tcard b{font:700 1.0625rem/1.4 var(--head)}.tpick .tcard small{font-size:.8125rem;color:#d9cfc4}.tpick .tcard i{margin-right:12px;padding:3px 10px;font-style:normal;font-size:.875rem;font-weight:700;background:#fff4dc;color:#1b1a3a}
+.tpick .tcard[aria-checked=true]{box-shadow:0 0 0 4px var(--yel),0 0 0 7px #1b1a3a}.tpick .tcard[aria-checked=true] i{background:var(--yel)}
 @media (min-width:640px){.tlist{grid-template-columns:1fr 1fr}}
 /* 낮은 휴대폰에서는 나무 사무실의 방 설명 글을 숨겨 머리 위 표시와 겹치지 않게 한다 */
 @media (max-width:899px) and (max-height:800px){.th-wood .rsign small{display:none}}

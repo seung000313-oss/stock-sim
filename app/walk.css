@@ -1,0 +1,8 @@
+/* 걷는 인물 */
+.nfloor>.walker,.nfloor>.whead,.nfloor>.wsay,.rfloor .walker,.rfloor .whead,.rfloor .wsay{position:absolute}
+.walker{display:block;width:calc(112px*var(--k,1));height:calc(160px*var(--k,1));background-size:400% 300%;background-repeat:no-repeat;image-rendering:pixelated;pointer-events:none}
+.rfloor>.walker{z-index:2}.rfloor>.whead{z-index:2}.rfloor>.wlabel{z-index:3;position:absolute;transform:none;margin:0;pointer-events:none}.rfloor>.wsay{z-index:4}
+.rfloor.walking .rclip,.rfloor.walking .rgo{overflow:visible}
+.whead{display:block;width:calc(28px*var(--k,1));height:calc(18px*var(--k,1));background:url(../assets/walk/headset.webp) 0 0/100% 100%;image-rendering:pixelated;pointer-events:none}
+.wsay{transform:translate(-50%,-100%);width:max-content;padding:3px 8px;background:#fff;color:var(--ink);font-size:.78rem;font-weight:600;line-height:1.4;box-shadow:0 0 0 2px var(--ink);pointer-events:none}.wsay[hidden]{display:none}
+.npods{width:calc(1200px*var(--k));height:calc(771px*var(--k));max-width:none;pointer-events:none}
