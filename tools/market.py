@@ -146,7 +146,9 @@ if DART:
         page = 1
         while page < 400:
             q = {'bgn_de': bgn.strftime('%Y%m%d'), 'end_de': end.strftime('%Y%m%d'), 'page_count': 100, 'page_no': page, **({'pblntf_ty': kind} if kind else {})}
-            j = dart('list.json', **q)
+            try: j = dart('list.json', **q)
+            except RuntimeError as e:  # 공시 서버가 늦으면 이번에는 공시 없이 배포한다(관리종목 확인은 다음 실행에서)
+                log('공시 검색 실패', kind or '전체', str(e)); WARN_OK = False if kind == 'I' else WARN_OK; break
             if j.get('status') not in (None, '000', '013'):  # 013은 결과 없음
                 log('공시 검색', kind or '전체', j.get('status'), j.get('message'))
                 if kind == 'I': WARN_OK = False
