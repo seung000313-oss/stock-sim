@@ -77,6 +77,7 @@ function rules() {
   const R = LG.rules, num = (k, n, u) => field(`r_${k}`, `${n}${u ? ` (${u})` : ''}`, R[k], 'number', 'step="any"');
   return `<section class="lform"><h2 class="sh">돈을 지키는 숫자</h2><div class="grid">${num('riskPct', '한 번에 잃어도 되는 비율', '계좌 %')}${num('maxWeight', '한 종목 비중 상한', '%')}${num('maxSector', '한 업종 비중 상한', '%')}${num('stopPct', '기본 손절폭', '평균 단가 대비 %')}${num('rebalMonths', '리밸런싱 주기', '개월')}${num('minScore', '체크리스트 최소 점수', '12점 만점')}${field('r_fee', '위탁수수료율(%)', (R.fee * 100).toFixed(4), 'number', 'step="any"')}</div><button class="btn pri" data-act="lrules">규칙 저장</button></section>
   <section class="lform"><h2 class="sh">매수 전 체크리스트</h2><ul class="ck">${R.check.map((c, i) => `<li><label><input type="checkbox" data-rcheck="${i}" ${c.on ? 'checked' : ''}> ${esc(c.t)}</label></li>`).join('')}${R.added.map((c, i) => `<li class="added"><label><input type="checkbox" checked disabled> ${esc(c.t)}</label><small>훈련에서 추가 · ${esc(c.at)}</small><button class="btn sm danger" data-act="lradd" data-i="${i}">빼기</button></li>`).join('')}</ul><p class="src">훈련장에서 자주 놓친 신호를 '내 규칙에 추가'하면 여기에 들어와요.</p></section>
+  <section class="lform"><h2 class="sh">장부 옮기기</h2><p>장부는 이 기기에만 저장돼요. 파일로 내보내면 PC 도구나 다른 기기에서 불러올 수 있어요. 불러오면 이 기기의 장부가 파일 내용으로 바뀌어요.</p><div class="row"><button class="btn" data-act="lexport">장부 파일로 내보내기</button><label class="btn file">장부 파일 불러오기<input type="file" id="ledgerin" accept=".json,application/json" hidden></label></div><p class="src" id="ledgermsg"></p></section>
   <section class="lform"><h2 class="sh">포지션 크기 계산기</h2><div class="grid">${field('zeq', '계좌 평가액(원)', Math.round(L.view(LG).total) || '', 'number')}${field('zentry', '매수가(원)', '', 'number')}${field('zstop', '손절가(원)', '', 'number')}</div><button class="btn" data-act="lsize">계산</button><p id="zout" class="calc-out"></p></section>`;
 }
 
@@ -143,6 +144,7 @@ export function acts({ render, go }) {
       }
       LG = { ...LG, holdings: hs, prices }; warmed = false; shotHTML = ''; shotRows = []; back(`${groups.size}종목을 보유 종목에 넣었어요`); warm(render);
     },
+    lexport() { const blob = new Blob([L.pack(LG)], { type: 'application/json' }), a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `투자복기실_장부_${today().replaceAll('-', '')}.json`; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); toast('장부 파일을 만들었어요. 받은 파일을 PC로 옮겨 주세요.'); },
     ldel(b) { const c = b.dataset.code; if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.classList.add('sure'); return toast('한 번 더 누르면 지워요.'); } LG = { ...LG, holdings: LG.holdings.filter((h) => h.code !== c) }; back('지웠어요'); },
     lwatch() { const name = val('wname'); if (!name) return toast('종목명을 넣어 주세요.'); LG = { ...LG, watch: [...LG.watch, { code: val('wcode') || byName(name)?.[0] || name, name, thesis: val('wthesis'), cond: val('wcond'), added: today() }] }; back(`${name} 관심 종목 추가`); },
     lwdel(b) { LG = { ...LG, watch: LG.watch.filter((_, i) => i !== Number(b.dataset.i)) }; back('뺐어요'); },
@@ -190,6 +192,12 @@ export async function onFile(e, render) { // CSV 불러오기, 잔고 캡처 읽
       stockList();
     } catch (err) { step(`읽지 못했어요. ${err?.message ?? ''}`); }
     return true;
+  }
+  if (e.target.id === 'ledgerin' && e.target.files?.[0]) {
+    const r = L.unpack(await e.target.files[0].text()); e.target.value = ''; const m = $('#ledgermsg');
+    if (r.err) { if (m) m.textContent = r.err; return true; }
+    if (!confirm(`보유 ${r.n.hold}종목, 관심 ${r.n.watch}종목, 일지 ${r.n.journal}건으로 이 기기의 장부를 바꿀까요?`)) return true;
+    LG = r.L; save(); render(); toast('장부를 불러왔어요'); return true;
   }
   if (e.target.id !== 'csvin' || !e.target.files?.[0]) return false; const r = L.parseCsv(await e.target.files[0].text());
   if (r.err) { $('#csvmsg').textContent = `${r.err}${r.head ? ` (찾은 열: ${r.head.join(', ')})` : ''}`; return true; }

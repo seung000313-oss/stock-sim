@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>투자 복기실 PC 도구</title>
+<link rel="icon" href="/assets/icon/apple-touch-icon.png">
+<link rel="stylesheet" href="pc.css">
+</head>
+<body>
+<header><h1>투자 복기실 PC 도구</h1><p id="state" role="status">켜는 중</p></header>
+<p class="note">이 화면은 이 PC 안에서만 열려요. 시세는 토스증권에서 조회만 하고, 주문은 하지 않아요. 시세와 장부는 이 PC 밖으로 보내지 않아요.</p>
+<main>
+  <section id="ledger"><h2>내 장부</h2><div class="row"><label class="btn">휴대폰에서 내보낸 장부 파일 불러오기<input type="file" id="ledgerin" accept=".json,application/json" hidden></label><button class="btn" id="toss">토스 계좌 보유 보기</button></div><p class="src" id="ledgermsg"></p><div id="quotes"></div></section>
+  <section id="alerts"><h2>손절가·목표가 알림</h2><p class="src">보유 종목 가격이 손절가 이하로 내려가거나 목표가 이상으로 오르면 PC 알림창을 띄워요. 같은 종목·같은 알림은 하루 한 번만 띄워요.</p><ol id="alog"></ol></section>
+  <section id="paper"><h2>가상 자동매매 <span class="tag">가짜 돈</span></h2><p class="src">사이트의 매매 계획 규칙대로 가짜 돈 1,000만 원을 굴려요. 수수료·거래세·미끄러짐(0.1%)을 넣고, 매매마다 이유를 남겨요. 진짜 주문은 하지 않아요. 과거 자료로 검증하기 전 규칙이에요.</p><div id="pstat"></div><div class="row"><button class="btn" id="preset">가상 계좌 처음부터</button></div><div id="ptrades"></div></section>
+</main>
+<script type="module" src="pc.js"></script>
+</body>
+</html>

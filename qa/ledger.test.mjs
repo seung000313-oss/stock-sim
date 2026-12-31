@@ -44,3 +44,9 @@ test('CSV: 열 이름이 달라도 읽고, 필수 열이 없으면 알려 준다
   assert.ok(parseCsv('이름,값\na,1').err);
 });
 test('예전 저장값을 채워 쓴다', () => { const L = clean({ v: 1, rules: { riskPct: 1 } }); assert.equal(L.rules.riskPct, 1); assert.equal(L.rules.maxWeight, 20); assert.ok(Array.isArray(L.journal)); });
+import { pack, unpack, empty as emptyL } from '../core/ledger.js';
+test('장부 옮기기: 내보낸 파일을 그대로 불러온다', () => {
+  const L = { ...emptyL(), holdings: [{ code: '000009', name: '가상식품', qty: 3, avg: 1000 }] };
+  const r = unpack(pack(L, '2025-01-01T00:00:00Z')); assert.equal(r.n.hold, 1); assert.equal(r.L.holdings[0].name, '가상식품');
+  assert.ok(unpack('{"kind":"other"}').err); assert.ok(unpack('not json').err);
+});

@@ -3,3 +3,6 @@ art/inbox/
 node_modules/
 *.csv
 .cache/
+토스키.txt
+**/토스키.txt
+pc/data/

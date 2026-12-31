@@ -171,3 +171,13 @@ export function repeats(L) {
   const n = new Map(); for (const r of L.reviews) for (const c of r.miss ?? []) n.set(c, (n.get(c) ?? 0) + 1);
   return [...n].filter(([, v]) => v >= 2).sort((a, b) => b[1] - a[1]).map(([c]) => c);
 }
+
+// 장부 옮기기: 휴대폰 장부를 파일 하나로 내보내고, PC 도구나 다른 기기에서 그대로 불러온다
+export const PACK = 'stock-sim-ledger';
+export function pack(L, at = new Date().toISOString()) { return JSON.stringify({ kind: PACK, v: 1, at, ledger: L }); }
+export function unpack(text) {
+  let o; try { o = JSON.parse(String(text).replace(/^\uFEFF/, '')); } catch { return { err: '장부 파일을 읽지 못했어요. 투자 복기실에서 내보낸 파일인지 확인해 주세요.' }; }
+  if (o?.kind !== PACK || !o.ledger) return { err: '투자 복기실 장부 파일이 아니에요.' };
+  const L = clean(o.ledger); return { L, at: o.at ?? '', n: { hold: L.holdings.length, watch: L.watch.length, journal: L.journal.length } };
+}
+
