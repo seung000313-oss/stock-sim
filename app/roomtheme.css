@@ -1,0 +1,25 @@
+/* 방 안 화면(첫 화면 밖의 모든 화면)이 고른 첫 화면 테마를 이어받는 곳. 테마별 색과 창틀은 여기만 고친다.
+   html의 data-theme(wood | neon)은 main.js가 처음 열 때와 테마를 고를 때 붙인다. 첫 화면(.p-office)은 건드리지 않는다.
+   토큰: --th-bg 바탕, --th-paper 카드, --th-ink 글자, --th-sub 보조 글자, --th-line 얇은 선, --th-line2 진한 선,
+         --th-accent 강조(파랑 자리), --th-head 머리말 바탕, --th-frame 창틀 그림(url 또는 none), --th-frame-w 창틀 두께,
+         --th-floor 바닥 그림(url 또는 none). 그림은 assets/theme/<테마>/ 아래에 둔다. */
+html[data-theme="wood"] {
+  --th-bg: #e4e8ef; --th-paper: #fff; --th-ink: #1b1a3a; --th-sub: #4b4d68; --th-line: #1b1a3a26; --th-line2: #1b1a3a66;
+  --th-accent: #0b46d8; --th-head: #e4e8ef; --th-frame: none; --th-frame-w: 0px; --th-floor: none;
+}
+html[data-theme="neon"] { /* 디자인 스레드 시안이 오면 값만 바꾼다(지금 값은 자리 확인용) */
+  --th-bg: #161a2e; --th-paper: #20253f; --th-ink: #eef1ff; --th-sub: #aab2d6; --th-line: #eef1ff26; --th-line2: #eef1ff66;
+  --th-accent: #4fd2ff; --th-head: #11142a; --th-frame: none; --th-frame-w: 0px; --th-floor: none;
+}
+html[data-theme] body:not(:has(.p-office)) { --bg: var(--th-bg); --paper: var(--th-paper); --ink: var(--th-ink); --sub: var(--th-sub); --line: var(--th-line); --line2: var(--th-line2); --blue: var(--th-accent); }
+html[data-theme] body:not(:has(.p-office)) #top { background: var(--th-head); }
+html[data-theme] body:not(:has(.p-office)) #frame { background: var(--th-floor) center / auto repeat, var(--th-bg); }
+html[data-theme] body:not(:has(.p-office)) .page:not(.p-office) { border-image: var(--th-frame) 24 / var(--th-frame-w) round; border-style: solid; border-width: var(--th-frame-w); }
+
+/* 방 풍경 자리: assets/theme/<테마>/room-<방>.webp가 있으면 보인다(없으면 자리째 빠진다). 휴대폰은 위에, PC(1100px 이상)는 왼쪽에 고정 */
+.rscene{margin:-4px -16px 12px;aspect-ratio:16/9;overflow:hidden;background:var(--th-head);border-bottom:3px solid var(--ink)}
+.rscene img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 100%;image-rendering:pixelated}
+@media (min-width:1100px){
+  .page:has(>.rscene){max-width:1240px;display:grid;grid-template-columns:minmax(360px,42%) minmax(0,1fr);gap:28px;align-items:start}
+  .page>.rscene{position:sticky;top:12px;margin:12px 0 0;aspect-ratio:3/4;border:3px solid var(--ink)}
+}

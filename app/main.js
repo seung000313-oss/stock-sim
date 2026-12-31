@@ -22,10 +22,17 @@ import { sfx, setSound, unlock, onSfx } from './audio.js';
 import { setFx } from './fx.js';
 import { music, setMusic, duck, playing } from './bgm.js';
 import * as LD from './ledger.js';
-import { officeHtml, mountOffice, stopOffice, officeState } from './office.js';
+import { officeHtml, mountOffice, stopOffice, officeState, ROOMS } from './office.js';
 import { themeOf, pickerHtml } from './themes.js';
 const THEME = 'stock-sim:theme'; // 첫 화면 테마는 이 기기에만 둔다(저장 링크에 넣지 않는다)
 const theme = () => { try { return themeOf(localStorage.getItem(THEME)).id; } catch { return 'wood'; } };
+// 방 안 화면 위(휴대폰)나 왼쪽(PC)에 그 방 풍경을 둔다. 같은 화면을 쓰는 방(대표실·시황실)은 첫 화면에서 누른 방을 따른다
+const ROOM_OF = { today: 'boss', ledger: 'study', review: 'meet', paper: 'paper', home: 'train', tales: 'lounge', guide: 'info' }, ROOM_GO = Object.fromEntries(ROOMS.map((r) => [r.id, r.go]));
+let lastRoom = '';
+const roomFor = (at) => { if (lastRoom && ROOM_GO[lastRoom] === at) return lastRoom; if (at === 'ledger:hold') return 'hold'; return ROOM_OF[at] ?? ''; };
+const scene = (html, at) => { const r = roomFor(at); if (!r) return html; return `<div class="rscene" data-room="${r}" aria-hidden="true"><img src="assets/theme/${theme()}/room-${r}.webp" alt="" decoding="async" onerror="this.parentElement.remove()"></div><div class="rbody">${html}</div>`; };
+const paintTheme = () => { document.documentElement.dataset.theme = theme(); }; // 방 안 화면 색과 창틀은 app/roomtheme.css가 이 값을 읽는다
+paintTheme();
 import { loadMarket, market } from './advise.js';
 
 const app = $('#app'), D = {}; let S, at = 'home', trail = [], line = 0, briefed = '', shown = 1, pick = [], after = null, offer = null, fresh = false; // fresh: 새 판을 내려받아 다시 열기만 하면 되는 상태
@@ -40,7 +47,7 @@ function render() {
   $('#top').inert = false; P.stop(); T.stop(); G.stop(); C.stop(); stopOffice(); const [k, v] = at.split(':'); try { sessionStorage.setItem('stock-sim:at', at); } catch { /* 없어도 된다 */ }
   if (k === 'hub') return hub(); if (k === 'run') return S.run ? draw() : home(); if (k === 'practice') return practice(v); if (k === 'home') return home(); if (k === 'story') return story(v); if (k === 'guide') return guide(v);
   if (k === 'sub') { phase('sub'); const u = findSub(D.B, v); pick = pick.length ? pick.filter((m) => owned(D.B, S.star).includes(m)).slice(0, u.team) : []; if (u.team === 1) pick = [S.mate]; app.innerHTML = `<main class="page p-sub">${U.sub(D, S, v, pick)}</main>`; paint(app); return toTop(); }
-  if (k === 'end' || !FIND[k]) return home(); if (k === 'who') { S.read = { ...S.read, [v]: bondLevel(D.B, S.bond[v] ?? 0) }; } phase(k); app.innerHTML = `<main class="page p-${k}">${FIND[k](D, S, v)}</main>`; toTop();
+  if (k === 'end' || !FIND[k]) return home(); if (k === 'who') { S.read = { ...S.read, [v]: bondLevel(D.B, S.bond[v] ?? 0) }; } phase(k); app.innerHTML = `<main class="page p-${k}">${scene(FIND[k](D, S, v), at)}</main>`; toTop();
 }
 function go(to) { if (to === at) return render(); const was = at; if (to === 'hub') trail = []; else if (to === 'home') trail = ['hub']; else if (at !== 'end') trail.push(at); at = to; if (to.startsWith('sub:') && !was.startsWith('sub:')) pick = S.team; render(); if (was === 'hub' && at !== 'hub') history.pushState({ in: 1 }, ''); }
 function back() { const c = $('.cover [data-act=stay]', app); if (c) return c.click(); at = trail.pop() ?? 'hub'; if (at === 'run' && !S.run) at = 'home'; render(); }
@@ -154,7 +161,8 @@ document.addEventListener('click', (e) => {
   const m = e.target.closest?.('.veil mark'); if (m) return G.peek(m);
   const b = e.target.closest?.('[data-go],[data-act],[data-way],[data-drill],[data-poke],[data-stage],[data-solo],[data-pick],[data-train],[data-issue],[data-theme-pick]'); if (!b || b.disabled || !S || twice(e)) return; const d = b.dataset;
   if (d.act === 'hint' || d.act === 'go' || (d.act === 'next' && S.run?.phase !== 'rested')) return; sfx('tap'); // 문제 화면이 직접 맡는 단추
-  if (d.themePick) { try { localStorage.setItem(THEME, themeOf(d.themePick).id); } catch { /* 저장이 막히면 이번에만 바뀐다 */ } return go('hub'); }
+  if (d.themePick) { try { localStorage.setItem(THEME, themeOf(d.themePick).id); } catch { /* 저장이 막히면 이번에만 바뀐다 */ } paintTheme(); return go('hub'); }
+  if (d.go && at === 'hub') lastRoom = b.closest('[data-zone]')?.dataset.zone ?? '';
   if (d.go) go(d.go); else if (d.issue) { const n = Number(d.issue); if (S.tale[`b${n}-o`]?.ends) issue(n); else { if ($('.start', app)) home(); go(`story:b${n}-o`); } } else if (d.way) { S.run = choose(D.bank, D.B, S.log, S.tick, S.run, Number(d.way)); keep(); draw(); } else if (d.drill) begin({ mate: S.mate, concept: d.drill, choice: !stageOpen(D.B, S.star, 4) }); else if (d.train) go(`practice:${d.train}`);
   else if (d.stage) { const n = Number(d.stage); if (n >= 1 && n <= D.B.stages.length) { shown = n; home(true); $(`.turn[data-stage="${n + 1}"]:not(:disabled),.turn`)?.focus({ preventScroll: true }); } } else if (d.solo) { if (at.startsWith('sub:')) enter(at.split(':')[1], [d.solo]); }
   else if (d.pick) { const u = findSub(D.B, at.split(':')[1]), y = app.scrollTop; pick = pick.includes(d.pick) ? pick.filter((m) => m !== d.pick) : [...pick, d.pick].slice(-u.team); render(); app.scrollTop = y; $(`[data-pick="${d.pick}"]`)?.focus({ preventScroll: true }); }
