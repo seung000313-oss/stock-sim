@@ -20,17 +20,16 @@ const SHORT = { blue: '재무제표', red: '매매', yellow: '거시경제', cha
 const chip = (s) => (s?.t ? `<span class="ochip ${s.tone ?? ''}">${esc(s.t)}</span>` : '');
 const first = (n) => (n.length > 2 ? n.slice(1) : n); // 이름표는 짧게(성 빼기)
 
-function desk(id, C, st, go, on = true) {
-  if (!on) return `<div class="odesk vacant" aria-label="빈자리"><span class="osit"></span><span class="otable"><i class="mon l"></i></span><span class="oname"><b>빈자리</b><small>합류 전</small></span></div>`;
+// 첫 화면에는 10명이 모두 앉는다(승현 요청 12-31). 이미 만난 동료인지는 휴게실과 인물 화면에서만 구분한다
+function desk(id, C, st, go) {
   const c = C[id], who = esc(c.name); go = st?.go ?? go; // 머리 위 표시를 누르면 그 알림이 있는 곳으로
   return `<button class="odesk" data-go="${go}" data-who="${id}" style="--c:${c.color};--t:${c.tint}" aria-label="${who}, ${SHORT[id]} 담당${st?.t ? `, ${esc(st.t)}` : ''}">
   ${chip(st)}<span class="osit"><img src="assets/cast/${id}-3.webp" alt="" loading="lazy" decoding="async"></span>
   <span class="otable"><i class="mon l"></i><i class="mon r"></i></span><span class="oname"><b>${esc(first(c.name))}</b><small>${SHORT[id]}</small></span></button>`;
 }
 function room(r, C, S) {
-  const body = r.desks ? `<div class="odesks n${r.desks.length}">${r.desks.map((d) => desk(d, C, S.who[d], r.go, !S.joined || S.joined.includes(d))).join('')}</div>` : furniture(r, S);
-  const away = (r.desks ?? []).filter((d) => S.joined && !S.joined.includes(d)).map((d) => S.who[d]).find((x) => x?.t && x.tone !== 'mute'); // 아직 합류 전인 담당의 알림은 방 이름표에 붙인다
-  const rc = away ?? S.room[r.id];
+  const body = r.desks ? `<div class="odesks n${r.desks.length}">${r.desks.map((d) => desk(d, C, S.who[d], r.go)).join('')}</div>` : furniture(r, S);
+  const rc = S.room[r.id];
   return `<section class="oroom r-${r.id}" data-zone="${r.id}" style="grid-area:${r.id}"><button class="ohead" data-go="${rc?.go ?? r.go}"><b>${r.name}</b><small>${r.sub}</small>${chip(rc)}</button>${body}</section>`;
 }
 function furniture(r, S) { // 사람 없는 방은 가구 그림과 한 줄 요약
@@ -40,7 +39,7 @@ function furniture(r, S) { // 사람 없는 방은 가구 그림과 한 줄 요�
 }
 export function officeHtml(C, S = {}, now = Date.now()) {
   S = { who: {}, room: {}, ...S };
-  const h = headline(now), ids = Object.keys(C).filter((id) => !S.joined || S.joined.includes(id)), tick = [...(S.tick ?? []).map((t) => `<b>${esc(t.k)}</b><em>${esc(t.v)}</em><i>${esc(t.d)}</i>`), `<b>${h.big}</b><em>${h.at} ${h.big.includes('열림') ? '마감' : '개장'}</em>`], k = new Date(now + 9 * 36e5), clock = `${String(k.getUTCHours()).padStart(2, '0')}:${String(k.getUTCMinutes()).padStart(2, '0')}`;
+  const h = headline(now), ids = ROOMS.flatMap((r) => r.desks ?? []).filter((id) => C[id]), tick = [...(S.tick ?? []).map((t) => `<b>${esc(t.k)}</b><em>${esc(t.v)}</em><i>${esc(t.d)}</i>`), `<b>${h.big}</b><em>${h.at} ${h.big.includes('열림') ? '마감' : '개장'}</em>`], k = new Date(now + 9 * 36e5), clock = `${String(k.getUTCHours()).padStart(2, '0')}:${String(k.getUTCMinutes()).padStart(2, '0')}`;
   return `<div class="office" id="office">
   <div class="owin${S.weather === 'rain' ? ' rain' : ''}"><canvas class="ocity" width="240" height="60" aria-hidden="true"></canvas>
     <div class="oboard" role="status"><span class="otick">${tick[0]}</span><span class="oclk">${clock}</span><small>${esc(line(h.kr, now))}</small><small>${esc(line(h.us, now))}</small>${S.asof ? `<small class="asof">국내 자료는 ${esc(S.asof)} 종가 기준</small>` : ''}<template class="oticks">${tick.slice(1).map((t) => `<span>${t}</span>`).join('')}</template></div>
