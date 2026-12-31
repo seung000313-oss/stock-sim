@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 root = sys.argv[1] if len(sys.argv) > 1 else '.'
 DART, GOKR, ECOS, FRED = os.environ.get('DART_API_KEY', ''), os.environ.get('DATA_GO_KR_KEY', ''), os.environ.get('ECOS_API_KEY', ''), os.environ.get('FRED_API_KEY', '')
 if not GOKR: print('DATA_GO_KR_KEY가 없어 건너뜀'); sys.exit(0)
-KEEP, BUDGET, FIN_BUDGET, GOV_BUDGET, CACHE = 130, int(os.environ.get('PRICE_BUDGET', 25 * 60)), 20 * 60, 12 * 60, os.environ.get('CACHE_DIR', f'{root}/.cache')  # 누적본은 Actions 캐시에만 두고 저장소에 넣지 않는다
+KEEP, BUDGET, FIN_BUDGET, GOV_BUDGET, OWN_BUDGET, CACHE = 130, int(os.environ.get('PRICE_BUDGET', 25 * 60)), 20 * 60, 12 * 60, int(os.environ.get('OWN_BUDGET', 10 * 60)), os.environ.get('CACHE_DIR', f'{root}/.cache')  # 누적본은 Actions 캐시에만 두고 저장소에 넣지 않는다
 os.makedirs(CACHE, exist_ok=True)
 PRICE_API = 'https://apis.data.go.kr/1160100/GetStockSecuritiesInfoService_V3/getStockPriceInfo_V3'  # 2026-12-17 명세 개정 뒤 주소. 예전 service/...getStockPriceInfo는 '서비스 없음'(코드 12)을 돌려준다
 PRICE_API_V3 = PRICE_API.replace('https://', 'http://')  # 실행 환경에서 https 연결이 끊기면 http로 다시 시도한다
@@ -200,6 +200,21 @@ if DART:
         for s_, g in got.items(): fin[s_] = {**g, 'year': year}
         for cc in want[i:i + 100]: fin.setdefault(back[cc], {}).pop('old', None)  # 자료가 없는 회사도 다시 묻지 않게 빈칸으로 둔다
         time.sleep(0.2)
+    # 지배주주 순이익: 연결 손익계산서의 '지배기업 소유주지분 순이익'. 요약 계정(fnlttMultiAcnt)에는 없어 회사마다 전체 재무제표를 받는다.
+    # 연결 순이익에는 자회사 외부 주주 몫이 섞여 지주회사 PER이 낮게 나오므로, PER은 이 값으로만 계산한다. 거래대금이 큰 회사부터, 실행마다 정해진 시간만큼
+    OWN_IDS = ('ifrs-full_ProfitLossAttributableToOwnersOfParent', 'ifrs_ProfitLossAttributableToOwnersOfParent')
+    tv = lambda c: sum(r[4] * r[5] for r in store['px'].get(c, [])[-20:])
+    todo = sorted([c for c, v in fin.items() if (v.get('c') or {}).get('ni') is not None and 'own' not in v['c'] and c in codes], key=tv, reverse=True); t2, got = time.time(), 0
+    for c in todo:
+        if time.time() - t2 > OWN_BUDGET: break
+        try: j = dart('fnlttSinglAcntAll.json', corp_code=codes[c], bsns_year=fin[c].get('year', year), reprt_code='11011', fs_div='CFS')
+        except Exception as e: log('지배주주 순이익 오류', mask(e)[:120]); time.sleep(1); continue
+        if j.get('status') == '020': log('지배주주 순이익: 오픈DART 하루 한도'); break
+        own = next((num(x.get('thstrm_amount')) for x in j.get('list', []) if x.get('sj_div') in ('IS', 'CIS') and x.get('account_id') in OWN_IDS and num(x.get('thstrm_amount')) is not None), None)
+        if own is None: own = next((num(x.get('thstrm_amount')) for x in j.get('list', []) if x.get('sj_div') in ('IS', 'CIS') and (x.get('account_nm') or '').replace(' ', '').startswith(('지배기업소유주지분', '지배기업의소유주에게귀속되는당기순이익', '지배기업소유주')) and num(x.get('thstrm_amount')) is not None), None)
+        fin[c]['c']['own'] = own; got += 1; time.sleep(0.15)
+    left = sum(1 for v in fin.values() if (v.get('c') or {}).get('ni') is not None and 'own' not in v['c'])
+    log('지배주주 순이익', got, '곳 새로 받음, 못 찾은 곳', sum(1 for v in fin.values() if (v.get('c') or {}).get('own', 0) is None), ', 남은 곳', left)
     keep(f'fin2-{year}.json', fin); log('재무', sum(1 for v in fin.values() if v.get('c') or v.get('o')), '회사')
     # 업종: 회사 개황의 표준산업분류 앞 두 자리. 한 번 받은 것은 90일 동안 다시 묻지 않는다
     sector = load('sector.json', {}); n = 0
@@ -282,8 +297,9 @@ def beta(c, ser, diff=False, n=120):  # 주가 하루 수익률을 환율 변화
 # 2-3. 같은 업종 비교: 업종마다 PER·PBR·ROE·부채비율·20일 수익률의 중앙값과 시가총액 큰 회사
 def ratios(c):
     f = fin.get(c, {}); cf, of = f.get('c') or {}, f.get('o') or {}; last = store['px'][c][-1][4]; sh = store['px'][c][-1][6] or 0; cap = last * sh if sh else None
-    nis = [v for v in (cf.get('ni'), of.get('ni')) if v and v > 0]; eqs = [v for v in (cf.get('equity'), of.get('equity')) if v and v > 0]; m = cf or of
-    r = {'cap': cap, 'per': cap / min(nis) if cap and nis and (m.get('ni') or 0) > 0 else None, 'pbr': cap / min(eqs) if cap and eqs else None,
+    eqs = [v for v in (cf.get('equity'), of.get('equity')) if v and v > 0]; m = cf or of
+    pe = (cf.get('own') if cf.get('own') else None) if cf else of.get('ni')  # 연결이 있으면 지배주주 순이익만 쓴다. 못 구하면 PER을 비운다
+    r = {'cap': cap, 'per': cap / pe if cap and pe and pe > 0 else None, 'pbr': cap / min(eqs) if cap and eqs else None,
          'roe': m['ni'] / m['equity'] * 100 if m.get('ni') is not None and (m.get('equity') or 0) > 0 else None, 'debt': m['liab'] / m['equity'] * 100 if m.get('liab') is not None and (m.get('equity') or 0) > 0 else None}
     p = store['px'][c]; r['r20'] = p[-1][4] / p[-21][4] - 1 if len(p) > 21 and p[-21][4] else None
     return r
@@ -304,7 +320,7 @@ def stock(c, n):
     m, rows, f = store['meta'][c], adjusted(store['px'][c]), fin.get(c, {})
     return {'code': c, 'name': m['name'], 'market': m['market'], 'sector': (sector.get(c) or {}).get('s'), 'shares': store['px'][c][-1][6] or None, 'eps': None, 'bps': None, 'roe': None, 'debt': None, 'div': None,
             'ni': (f.get('c') or f.get('o') or {}).get('ni'), 'equity': (f.get('c') or f.get('o') or {}).get('equity'), 'liab': (f.get('c') or f.get('o') or {}).get('liab'),
-            'niO': (f.get('o') or {}).get('ni'), 'equityO': (f.get('o') or {}).get('equity'), 'fin': f"{f['year']} 사업보고서 {'연결' if f.get('c') else '별도'}" if f.get('year') and (f.get('c') or f.get('o')) else None, 'halt': False, 'warn': c in warn, 'dps': gov.get(c, {}).get('dps'), 'major': gov.get(c, {}).get('major'), 'fxb': beta(c, FX) if FX else None, 'rateb': beta(c, RATE, True) if RATE else None, 'peers': PEERS.get(c, []), 'px': rows[-n:], 'disc': disc.get(c, [])[:10]}
+            'niO': (f.get('o') or {}).get('ni'), 'niOwn': (f.get('c') or {}).get('own'), 'cons': bool(f.get('c')), 'equityO': (f.get('o') or {}).get('equity'), 'fin': f"{f['year']} 사업보고서 {'연결' if f.get('c') else '별도'}" if f.get('year') and (f.get('c') or f.get('o')) else None, 'halt': False, 'warn': c in warn, 'dps': gov.get(c, {}).get('dps'), 'major': gov.get(c, {}).get('major'), 'fxb': beta(c, FX) if FX else None, 'rateb': beta(c, RATE, True) if RATE else None, 'peers': PEERS.get(c, []), 'px': rows[-n:], 'disc': disc.get(c, [])[:10]}
 codes_all = [c for c in store['meta'] if c in store['px']]
 val = lambda c: sum(r[4] * r[5] for r in store['px'][c][-20:]) / max(1, len(store['px'][c][-20:]))
 liquid = sorted(codes_all, key=val, reverse=True)[:500]  # 후보는 거래대금 상위 500종목에서만 고른다(휴대폰에서 받을 파일 크기 때문)

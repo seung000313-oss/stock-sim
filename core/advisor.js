@@ -52,11 +52,13 @@ export function features(s, asof) {
   const cap = s.shares > 0 ? last * s.shares : null, pos = (a) => a.filter((x) => x > 0), ni = s.ni ?? null, eq = s.equity ?? null;
   const niP = pos([s.ni, s.niO]), eqP = pos([s.equity, s.equityO]), niLow = niP.length ? Math.min(...niP) : null, eqLow = eqP.length ? Math.min(...eqP) : null; // 지주회사는 연결 이익에 자회사 몫이 섞여 PER이 낮아 보이므로 작은 쪽을 쓴다
   const loss = s.eps != null ? s.eps <= 0 : ni != null ? ni <= 0 : null; // null이면 자료 없음
-  const per = s.eps > 0 ? last / s.eps : ni > 0 && niLow && cap ? cap / niLow : null, pbr = s.bps > 0 ? last / s.bps : eqLow && cap ? cap / eqLow : null;
+  // PER: 연결 재무제표가 있으면 지배주주 순이익(niOwn)으로만 계산한다. 못 구한 회사는 '확인 필요'로 두고 점수에서 뺀다
+  const perNeed = !!s.cons && !(s.niOwn != null) && !(s.eps > 0), perBase = s.cons ? s.niOwn : ni;
+  const per = s.eps > 0 ? last / s.eps : perNeed ? null : perBase > 0 && cap ? cap / perBase : null, pbr = s.bps > 0 ? last / s.bps : eqLow && cap ? cap / eqLow : null;
   const roe = s.roe ?? (ni != null && eq > 0 ? +(ni / eq * 100).toFixed(1) : null), debt = s.debt ?? (s.liab != null && eq > 0 ? Math.round(s.liab / eq * 100) : null);
   const recent = (s.disc ?? []).filter((d) => days(d.date, asof) <= 20), spike = v[n - 1] / avg(v.slice(-21, -1));
   const div = s.dps != null ? +(s.dps / last * 100).toFixed(2) : s.div ?? null;
-  return { major: s.major ?? null, fxb: s.fxb ?? null, rateb: s.rateb ?? null, peers: s.peers ?? [], code: s.code, name: s.name, market: s.market, sector: s.sector, last, ma20: ma(20), ma60: ma(60), r20: ret(20), r60: ret(60), vol20, atr, atrPct: atr / last, val20, hiGap: last / hi - 1, per, pbr, loss, roe, debt, div, fin: s.fin ?? null, recent, spike, ai: aiProxy(s, asof), halt: !!s.halt || v[n - 1] === 0, warn: !!s.warn, date: px[n - 1][0] };
+  return { perNeed, major: s.major ?? null, fxb: s.fxb ?? null, rateb: s.rateb ?? null, peers: s.peers ?? [], code: s.code, name: s.name, market: s.market, sector: s.sector, last, ma20: ma(20), ma60: ma(60), r20: ret(20), r60: ret(60), vol20, atr, atrPct: atr / last, val20, hiGap: last / hi - 1, per, pbr, loss, roe, debt, div, fin: s.fin ?? null, recent, spike, ai: aiProxy(s, asof), halt: !!s.halt || v[n - 1] === 0, warn: !!s.warn, date: px[n - 1][0] };
 }
 const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 
@@ -84,7 +86,7 @@ export function screen(market, rules) {
     const na = []; let va = 0, vaMax = 20;
     const sec = market.sectors?.[f.sector], notes = []; // 같은 업종 다섯 곳 이상일 때만 업종 안에서 견준다
     const relPer = sec?.per && f.per && f.per >= 2 && f.loss !== true ? f.per / sec.per : null;
-    if (f.loss === true) { con.push(f.roe != null ? `적자(ROE ${f.roe}%)` : '최근 연간 적자'); } else if (relPer !== null) { if (relPer < 0.7) { va += 12; pro.push(`PER ${f.per.toFixed(1)}배, 같은 업종(${sec.n}곳) 중앙값 ${sec.per.toFixed(1)}배보다 낮음`); } else if (relPer < 1) va += 8; else if (relPer > 1.5) con.push(`PER ${f.per.toFixed(1)}배, 같은 업종 중앙값 ${sec.per.toFixed(1)}배보다 높음`); else va += 3; } else if (f.per === null) { miss.push('PER 계산에 필요한 이익 자료 없음'); vaMax -= 12; } else if (f.per < 2) { vaMax -= 12; miss.push(`PER ${f.per.toFixed(1)}배는 일회성 이익이나 자회사 이익이 섞였을 수 있어 점수에서 뺌`); } else if (f.per < 8) { va += 12; pro.push(`PER ${f.per.toFixed(1)}배로 낮음`); } else if (f.per < 15) va += 8; else if (f.per > 30) con.push(`PER ${f.per.toFixed(1)}배로 높음`);
+    if (f.loss === true) { con.push(f.roe != null ? `적자(ROE ${f.roe}%)` : '최근 연간 적자'); } else if (relPer !== null) { if (relPer < 0.7) { va += 12; pro.push(`PER ${f.per.toFixed(1)}배, 같은 업종(${sec.n}곳) 중앙값 ${sec.per.toFixed(1)}배보다 낮음`); } else if (relPer < 1) va += 8; else if (relPer > 1.5) con.push(`PER ${f.per.toFixed(1)}배, 같은 업종 중앙값 ${sec.per.toFixed(1)}배보다 높음`); else va += 3; } else if (f.perNeed) { miss.push('PER 확인 필요(지배주주 순이익을 아직 못 받음)'); vaMax -= 12; } else if (f.per === null) { miss.push('PER 계산에 필요한 이익 자료 없음'); vaMax -= 12; } else if (f.per < 2) { vaMax -= 12; miss.push(`PER ${f.per.toFixed(1)}배는 일회성 이익이나 자회사 이익이 섞였을 수 있어 점수에서 뺌`); } else if (f.per < 8) { va += 12; pro.push(`PER ${f.per.toFixed(1)}배로 낮음`); } else if (f.per < 15) va += 8; else if (f.per > 30) con.push(`PER ${f.per.toFixed(1)}배로 높음`);
     if (f.pbr === null) { miss.push('PBR 계산에 필요한 자본 자료 없음'); vaMax -= 8; } else if (f.pbr < 1) { va += 8; pro.push(`PBR ${f.pbr.toFixed(2)}배`); } else if (f.pbr < 2) va += 4;
     if (f.div !== null) { if (f.div >= 3) { va += 3; pro.push(`배당수익률 ${f.div}%`); } else if (f.div >= 1.5) va += 1; } va = Math.min(va, vaMax);
     if (f.major !== null) { if (f.major < 15) con.push(`최대주주 지분 ${f.major}%로 낮아 경영권 분쟁이나 지분 변동이 생길 수 있어요`); else if (f.major > 75) con.push(`최대주주 지분 ${f.major}%로 높아 시장에서 거래되는 주식이 적어요`); }
