@@ -47,7 +47,7 @@ test('재무 자료가 빈 실제 형식: 0점이 아니라 빼고 확인 못 �
     assert.ok(c.score >= 0 && c.score <= 100); assert.ok(c.miss.some((m) => m.includes('자료 없음'))); assert.ok(!c.con.some((m) => m.includes('적자')));
   }
   assert.ok(s.list[0].score >= 50, '자료가 빠져도 좋은 추세 종목이 0점 근처로 떨어지지 않는다');
-  const cv = A.coverage(R); for (const k of ['PER·PBR', 'ROE', '부채비율', '배당수익률', '업종']) { assert.ok(cv.unchecked.includes(k), k); assert.ok(!cv.checked.includes(k)); }
+  const cv = A.coverage(R); for (const k of ['PER·PBR', 'ROE', '부채비율', '배당수익률', '업종']) { assert.ok(cv.unchecked.some((t) => t.startsWith(k)), k); assert.ok(!cv.checked.some((t) => t.startsWith(k))); }
   const cs = A.coverage(M); assert.ok(cs.checked.includes('PER·PBR') && cs.checked.includes('업종'));
 });
 test('재무 원자료(순이익·자본·부채)로 PER·PBR·ROE·부채비율을 계산하고 적자와 거래정지를 가린다', () => {
@@ -58,4 +58,13 @@ test('재무 원자료(순이익·자본·부채)로 PER·PBR·ROE·부채비율
   const halted = { ...base, px: [...base.px.slice(0, -1), [...base.px.at(-1).slice(0, 5), 0]] };
   const s = A.screen({ ...M, stocks: [halted] }, A.suggestRules({ capital: 1e7, maxLoss: 1e6 })); assert.equal(s.list.length, 0);
   assert.ok(A.issues({ ...M, stocks: [halted] }, [base.code]).some((x) => x.t.includes('거래정지')));
+});
+test('2단계 변수: 같은 업종 PER 비교, 배당, 최대주주, 환율 민감도', () => {
+  const R = A.suggestRules({ capital: 20_000_000, maxLoss: 3_000_000 }), base = A.screen(M, R).list[0], s0 = M.stocks.find((x) => x.code === base.code);
+  const f = A.features(s0, M.asof), sec = { [s0.sector]: { n: 8, per: f.per * 2, pbr: 1, roe: 5, debt: 80, r20: 0 } };
+  const s1 = { ...s0, dps: Math.round(f.last * 0.04), major: 10, fxb: [0.8, 0.5, 120], peers: [['X9999', '예시회사']] };
+  const c = A.screen({ ...M, sectors: sec, stocks: [s1] }, R).list[0];
+  assert.ok(c.pro.some((t) => t.includes('같은 업종')) || f.per < 2, '같은 업종 중앙값보다 낮은 PER'); assert.ok(c.pro.some((t) => t.includes('배당수익률')));
+  assert.ok(c.con.some((t) => t.includes('최대주주'))); assert.ok(c.notes.some((t) => t.includes('원/달러'))); assert.ok(c.notes.some((t) => t.includes('예시회사')));
+  const cv = A.coverage({ ...M, sectors: sec, stocks: [s1] }); assert.ok(cv.checked.some((t) => t.startsWith('환율 민감도'))); assert.ok(cv.unchecked.some((t) => t.startsWith('금리 민감도')));
 });

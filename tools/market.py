@@ -9,16 +9,16 @@
 import datetime as dt, io, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request, zipfile
 import xml.etree.ElementTree as ET
 root = sys.argv[1] if len(sys.argv) > 1 else '.'
-DART, GOKR = os.environ.get('DART_API_KEY', ''), os.environ.get('DATA_GO_KR_KEY', '')
+DART, GOKR, ECOS = os.environ.get('DART_API_KEY', ''), os.environ.get('DATA_GO_KR_KEY', ''), os.environ.get('ECOS_API_KEY', '')
 if not GOKR: print('DATA_GO_KR_KEY가 없어 건너뜀'); sys.exit(0)
-KEEP, BUDGET, FIN_BUDGET, CACHE = 130, int(os.environ.get('PRICE_BUDGET', 25 * 60)), 20 * 60, os.environ.get('CACHE_DIR', f'{root}/.cache')  # 누적본은 Actions 캐시에만 두고 저장소에 넣지 않는다
+KEEP, BUDGET, FIN_BUDGET, GOV_BUDGET, CACHE = 130, int(os.environ.get('PRICE_BUDGET', 25 * 60)), 20 * 60, 12 * 60, os.environ.get('CACHE_DIR', f'{root}/.cache')  # 누적본은 Actions 캐시에만 두고 저장소에 넣지 않는다
 os.makedirs(CACHE, exist_ok=True)
 PRICE_API = 'https://apis.data.go.kr/1160100/GetStockSecuritiesInfoService_V3/getStockPriceInfo_V3'  # 2026-12-17 명세 개정 뒤 주소. 예전 service/...getStockPriceInfo는 '서비스 없음'(코드 12)을 돌려준다
 PRICE_API_V3 = PRICE_API.replace('https://', 'http://')  # 실행 환경에서 https 연결이 끊기면 http로 다시 시도한다
 
 def mask(t):  # 오류를 기록할 때 인증키가 찍히지 않게 가린다(공개 저장소라 실행 기록도 공개된다)
     t = str(t)
-    for k in (GOKR, DART):
+    for k in (GOKR, DART, ECOS):
         if k:
             for v in {k, urllib.parse.quote(k, safe=''), urllib.parse.quote_plus(k)}: t = t.replace(v, '<키>')
     return t
@@ -42,6 +42,9 @@ def keep(name, obj): json.dump(obj, open(f'{CACHE}/{name}', 'w', encoding='utf-8
 def num(v):
     t = str(v).replace(',', '').strip()
     try: return int(float(t))
+    except ValueError: return None
+def fnum(v):  # 소수점을 살리는 숫자(지분율, 배당수익률)
+    try: return float(str(v).replace(',', '').strip())
     except ValueError: return None
 
 # 1. 시세
@@ -126,7 +129,7 @@ def adjusted(rows):  # 비수정주가를 고친다: 하루 변동이 가격제�
     return [r[:6] for r in out]
 
 # 2. 공시, 재무, 업종(오픈DART). 키가 없으면 '확인 못 함'으로 남긴다
-disc, warn, fin, sector = {}, set(), {}, {}
+disc, warn, fin, sector, gov = {}, set(), {}, {}, {}
 TONE = [(-1, ['유상증자', '전환사채', '신주인수권부사채', '최대주주변경', '불성실공시', '관리종목', '감사의견', '횡령', '배임', '매매거래정지', '상장폐지', '소송']), (1, ['자기주식취득', '자기주식소각', '현금배당', '현금ㆍ현물배당', '단일판매ㆍ공급계약', '무상증자'])]
 KSIC = {'10': '식료품', '11': '음료', '13': '섬유', '14': '의복', '17': '종이', '19': '석유정제', '20': '화학', '21': '의약품', '22': '고무·플라스틱', '23': '비금속광물', '24': '1차 금속', '25': '금속가공', '26': '전자부품·통신장비', '27': '의료·정밀기기', '28': '전기장비', '29': '기계', '30': '자동차', '31': '운송장비', '32': '가구', '33': '기타 제조', '35': '전기·가스', '41': '건설', '42': '전문 건설', '45': '자동차 판매', '46': '도매', '47': '소매', '49': '육상 운송', '50': '해운', '51': '항공', '52': '물류', '55': '숙박', '56': '음식점', '58': '출판·게임·소프트웨어', '59': '영상·음악', '60': '방송', '61': '통신', '62': '정보기술 서비스', '63': '정보 서비스', '64': '금융', '65': '보험', '66': '금융 서비스', '68': '부동산', '70': '연구개발', '71': '전문 서비스', '72': '엔지니어링', '73': '과학기술 서비스', '74': '시설 관리', '75': '사업 지원', '85': '교육', '86': '보건', '90': '창작·예술', '91': '스포츠·오락'}
 def dart(path, **q): return get(f'https://opendart.fss.or.kr/api/{path}?' + urllib.parse.urlencode({'crtfc_key': DART, **q}))
@@ -207,18 +210,92 @@ if DART:
             except Exception: pass
             n += 1; time.sleep(0.1)
     keep('sector.json', sector); log('업종', sum(1 for v in sector.values() if v.get('s')), '종목')
+    # 배당(주당 현금배당금)과 최대주주 지분율: 사업보고서 항목이라 1년에 한 번 바뀐다. 거래대금이 큰 종목부터 시간 안에서 나눠 받는다
+    gov = load(f'gov-{year}.json', {}); t2 = time.time(); n2 = 0
+    order = sorted(store['px'], key=lambda c: -sum(r[4] * r[5] for r in store['px'][c][-20:]))
+    for c in order:
+        if c not in codes or c in gov: continue
+        if time.time() - t2 > GOV_BUDGET: log('배당·최대주주는 시간을 다 써서 다음 실행에서 이어 받아요'); break
+        g = {}
+        try:
+            j = dart('alotMatter.json', corp_code=codes[c], bsns_year=year, reprt_code='11011')
+            for x in j.get('list', []):
+                se, kind = (x.get('se') or '').replace(' ', ''), (x.get('stock_knd') or '').replace(' ', '')
+                if kind and '보통' not in kind: continue
+                if se.startswith('주당현금배당금'): g['dps'] = num(x.get('thstrm')) or 0
+                elif se.startswith('현금배당수익률'): g['dy'] = fnum(x.get('thstrm'))
+            if j.get('status') == '000' and 'dps' not in g: g['dps'] = 0
+            j = dart('hyslrSttus.json', corp_code=codes[c], bsns_year=year, reprt_code='11011'); tot = None; part = 0.0
+            for x in j.get('list', []):
+                if '보통' not in (x.get('stock_knd') or '보통'): continue
+                q = fnum(x.get('trmend_posesn_stock_qota_rt'))
+                if q is None: continue
+                if (x.get('nm') or '').replace(' ', '') == '계': tot = q
+                else: part += q
+            if tot is not None or part: g['major'] = round(tot if tot is not None else part, 2)
+        except Exception as e: log('배당·최대주주 오류', mask(e)[:120]); continue
+        gov[c] = g; n2 += 1; time.sleep(0.1)
+    keep(f'gov-{year}.json', gov); log('배당·최대주주', n2, '곳 새로 받음,', sum(1 for v in gov.values() if 'dps' in v), '곳 배당,', sum(1 for v in gov.values() if 'major' in v), '곳 최대주주')
+
+# 2-2. 환율(유럽중앙은행 기준환율, 키 없이 공개)과 금리(한국은행 ECOS 국고채 3년, 키가 있을 때만)
+def series_fx():
+    a, b = (today - dt.timedelta(days=200)).isoformat(), today.isoformat()
+    for u in (f'https://api.frankfurter.dev/v1/{a}..{b}?base=USD&symbols=KRW', f'https://api.frankfurter.app/{a}..{b}?from=USD&to=KRW'):  # v1은 유럽중앙은행 자료만 쓴다(출처를 밝히고 가공 사실을 적으면 재사용 가능)
+        try: j = get(u); r = {d: v['KRW'] for d, v in j.get('rates', {}).items() if v.get('KRW')}
+        except Exception as e: log('환율 오류', mask(e)[:120]); continue
+        if r: return r
+    return {}
+def series_rate():
+    if not ECOS: return {}
+    a, b = (today - dt.timedelta(days=200)).strftime('%Y%m%d'), today.strftime('%Y%m%d')
+    try: j = get(f'https://ecos.bok.or.kr/api/StatisticSearch/{urllib.parse.quote(ECOS)}/json/kr/1/1000/817Y002/D/{a}/{b}/010200000')
+    except Exception as e: log('금리 오류', mask(e)[:120]); return {}
+    rows = (j.get('StatisticSearch') or {}).get('row', [])
+    if not rows: log('금리 응답', mask(json.dumps(j, ensure_ascii=False))[:200])
+    return {f"{x['TIME'][:4]}-{x['TIME'][4:6]}-{x['TIME'][6:]}": float(x['DATA_VALUE']) for x in rows if x.get('DATA_VALUE')}
+FX, RATE = series_fx(), series_rate(); log('환율', len(FX), '일, 금리', len(RATE), '일')
+def beta(c, ser, diff=False, n=120):  # 주가 하루 수익률을 환율 변화율(금리는 %p 변화)에 견준 기울기와 상관계수
+    px = adjusted(store['px'][c])[-n - 1:]; xs, ys = [], []
+    for a, b in zip(px, px[1:]):
+        if a[0] in ser and b[0] in ser and a[4] and b[4]:
+            xs.append(ser[b[0]] - ser[a[0]] if diff else ser[b[0]] / ser[a[0]] - 1); ys.append(b[4] / a[4] - 1)
+    if len(xs) < 40: return None
+    mx, my = sum(xs) / len(xs), sum(ys) / len(ys); sxx = sum((x - mx) ** 2 for x in xs); syy = sum((y - my) ** 2 for y in ys); sxy = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
+    if not sxx or not syy: return None
+    return [round(sxy / sxx, 3), round(sxy / (sxx * syy) ** 0.5, 2), len(xs)]  # 기울기: 환율은 1% 변화, 금리는 1%p 변화당 주가 수익률
+
+# 2-3. 같은 업종 비교: 업종마다 PER·PBR·ROE·부채비율·20일 수익률의 중앙값과 시가총액 큰 회사
+def ratios(c):
+    f = fin.get(c, {}); cf, of = f.get('c') or {}, f.get('o') or {}; last = store['px'][c][-1][4]; sh = store['px'][c][-1][6] or 0; cap = last * sh if sh else None
+    nis = [v for v in (cf.get('ni'), of.get('ni')) if v and v > 0]; eqs = [v for v in (cf.get('equity'), of.get('equity')) if v and v > 0]; m = cf or of
+    r = {'cap': cap, 'per': cap / min(nis) if cap and nis and (m.get('ni') or 0) > 0 else None, 'pbr': cap / min(eqs) if cap and eqs else None,
+         'roe': m['ni'] / m['equity'] * 100 if m.get('ni') is not None and (m.get('equity') or 0) > 0 else None, 'debt': m['liab'] / m['equity'] * 100 if m.get('liab') is not None and (m.get('equity') or 0) > 0 else None}
+    p = store['px'][c]; r['r20'] = p[-1][4] / p[-21][4] - 1 if len(p) > 21 and p[-21][4] else None
+    return r
+med = lambda a: (sorted(a)[len(a) // 2] if len(a) % 2 else sum(sorted(a)[len(a) // 2 - 1:len(a) // 2 + 1]) / 2) if a else None
+RT = {c: ratios(c) for c in store['meta'] if c in store['px']}; SEC, PEERS = {}, {}
+groups = {}
+for c in RT:
+    s_ = (sector.get(c) or {}).get('s')
+    if s_ and not s_.startswith('산업분류'): groups.setdefault(s_, []).append(c)
+for s_, cs in groups.items():
+    if len(cs) < 5: continue
+    SEC[s_] = {'n': len(cs), **{k: (round(med([RT[c][k] for c in cs if RT[c][k] is not None and (k != 'per' or RT[c][k] < 200)]), 3) if [1 for c in cs if RT[c][k] is not None] else None) for k in ('per', 'pbr', 'roe', 'debt', 'r20')}}
+    big = sorted([c for c in cs if RT[c]['cap']], key=lambda c: -RT[c]['cap'])
+    for c in cs: PEERS[c] = [[x, store['meta'][x]['name']] for x in big if x != c][:3]
 
 # 3. 내보내기
 def stock(c, n):
     m, rows, f = store['meta'][c], adjusted(store['px'][c]), fin.get(c, {})
     return {'code': c, 'name': m['name'], 'market': m['market'], 'sector': (sector.get(c) or {}).get('s'), 'shares': store['px'][c][-1][6] or None, 'eps': None, 'bps': None, 'roe': None, 'debt': None, 'div': None,
             'ni': (f.get('c') or f.get('o') or {}).get('ni'), 'equity': (f.get('c') or f.get('o') or {}).get('equity'), 'liab': (f.get('c') or f.get('o') or {}).get('liab'),
-            'niO': (f.get('o') or {}).get('ni'), 'equityO': (f.get('o') or {}).get('equity'), 'fin': f"{f['year']} 사업보고서 {'연결' if f.get('c') else '별도'}" if f.get('year') and (f.get('c') or f.get('o')) else None, 'halt': False, 'warn': c in warn, 'px': rows[-n:], 'disc': disc.get(c, [])[:10]}
+            'niO': (f.get('o') or {}).get('ni'), 'equityO': (f.get('o') or {}).get('equity'), 'fin': f"{f['year']} 사업보고서 {'연결' if f.get('c') else '별도'}" if f.get('year') and (f.get('c') or f.get('o')) else None, 'halt': False, 'warn': c in warn, 'dps': gov.get(c, {}).get('dps'), 'major': gov.get(c, {}).get('major'), 'fxb': beta(c, FX) if FX else None, 'rateb': beta(c, RATE, True) if RATE else None, 'peers': PEERS.get(c, []), 'px': rows[-n:], 'disc': disc.get(c, [])[:10]}
 codes_all = [c for c in store['meta'] if c in store['px']]
 val = lambda c: sum(r[4] * r[5] for r in store['px'][c][-20:]) / max(1, len(store['px'][c][-20:]))
 liquid = sorted(codes_all, key=val, reverse=True)[:500]  # 후보는 거래대금 상위 500종목에서만 고른다(휴대폰에서 받을 파일 크기 때문)
-src = '금융위원회 주식시세정보(공공데이터포털, 공공누리 제1유형 출처표시, 전 거래일까지, 분할·병합은 추정 보정)' + (', 금융감독원 오픈DART(공시·재무·업종)' if DART else '')
-head = {'asof': store['days'][-1], 'sample': False, 'source': src, 'discKnown': bool(DART), 'haltKnown': bool(DART) and WARN_OK, 'warnFrom': WARN_FROM if DART else None}
+src = '금융위원회 주식시세정보(공공데이터포털, 공공누리 제1유형 출처표시, 전 거래일까지, 분할·병합은 추정 보정)' + (', 금융감독원 오픈DART(공시·재무·업종·배당·최대주주)' if DART else '') + (', 유럽중앙은행 유로 기준환율(원/달러는 교차 계산)' if FX else '') + (', 한국은행 ECOS(국고채 3년)' if RATE else '')
+fxl = sorted(FX.items()); rtl = sorted(RATE.items())
+head = {'asof': store['days'][-1], 'sample': False, 'source': src, 'sectors': SEC, 'govKnown': bool(DART), 'fx': {'src': '유럽중앙은행 유로 기준환율로 계산한 원/달러(교차환율, Frankfurter 경유)', 'last': fxl[-1], 'chg20': round(fxl[-1][1] / fxl[-21][1] - 1, 4) if len(fxl) > 21 else None} if fxl else None, 'rate': {'src': '한국은행 ECOS 국고채 3년', 'last': rtl[-1], 'chg20': round(rtl[-1][1] - rtl[-21][1], 3) if len(rtl) > 21 else None} if rtl else None, 'discKnown': bool(DART), 'haltKnown': bool(DART) and WARN_OK, 'warnFrom': WARN_FROM if DART else None}
 os.makedirs(f'{root}/data/market/s', exist_ok=True)
 for c in codes_all:  # 보유·관심 종목은 화면이 이 파일을 종목별로 따로 받는다. 어떤 종목을 받는지는 저장소에 남지 않는다
     json.dump({**head, 'stock': stock(c, 130)}, open(f'{root}/data/market/s/{c}.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))

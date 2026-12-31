@@ -48,6 +48,7 @@ jobs:
         env:
           DART_API_KEY: ${{ secrets.DART_API_KEY }}
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          ECOS_API_KEY: ${{ secrets.ECOS_API_KEY }}
           CACHE_DIR: .cache
         timeout-minutes: 90
         run: python3 -I -u tools/market.py _site

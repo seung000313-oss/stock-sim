@@ -10,7 +10,7 @@ export function tick(p) { for (const [lim, t] of [[2000, 1], [5000, 5], [20000, 
 const down = (p) => Math.floor(p / tick(p)) * tick(p), near = (p) => Math.round(p / tick(p)) * tick(p);
 
 // 점검하는 변수와 점검하지 못하는 변수. 화면에 둘 다 보인다
-export const UNCHECKED = ['뉴스와 소문', '업황 전망과 경쟁사', '경영진과 지배구조', '외국인·기관 수급', '공매도 잔고', '장중 호가와 체결 강도', '환율·금리 민감도', '해외 시장과 시간외 거래', '실적 발표 일정', '세금·수수료 외 개인 사정'];
+export const UNCHECKED = ['뉴스와 소문', '업황 전망', '경영진의 능력과 평판', '외국인·기관 수급', '공매도 잔고', '장중 호가와 체결 강도', '해외 시장과 시간외 거래', '실적 발표 일정', '세금·수수료 외 개인 사정'];
 
 // 1. 규칙 제안. capital: 총 투자금(원), maxLoss: 감당할 수 있는 최대 손실(원)
 export function suggestRules({ capital, maxLoss }, market = null) {
@@ -38,7 +38,7 @@ export function coverage(market) {
   };
   const has = cnt;
   add(has((x) => x.eps != null || x.ni != null || x.bps != null || x.equity != null), 'PER·PBR'); add(has((x) => x.roe != null || (x.ni != null && x.equity)), 'ROE'); add(has((x) => x.debt != null || (x.liab != null && x.equity)), '부채비율');
-  add(has((x) => x.div != null), '배당수익률'); add(has((x) => x.sector), '업종'); add(has((x) => (x.disc ?? []).length) > 0, '최근 공시의 성격(증자·전환사채·자사주·계약·실적)'); add(market.haltKnown !== false, market.warnFrom ? `거래정지·관리종목(관리종목은 ${market.warnFrom} 이후 지정 공시로 확인, 그 전 지정분은 빠질 수 있음)` : '거래정지·관리종목');
+  add(has((x) => x.div != null || x.dps != null), '배당수익률(최근 사업보고서 주당 배당금 ÷ 최근 종가)'); add(has((x) => x.major != null), '지배구조(최대주주와 특수관계인 지분율)'); add(has((x) => (x.peers ?? []).length) && !!market.sectors, '경쟁사(같은 업종 회사의 PER·PBR·ROE 중앙값과 견주기)'); add(has((x) => x.fxb), '환율 민감도(원/달러 1% 변화에 대한 주가 반응, 최근 120거래일)'); add(has((x) => x.rateb), '금리 민감도(국고채 3년 금리 변화에 대한 주가 반응, 최근 120거래일)'); add(has((x) => x.sector), '업종'); add(has((x) => (x.disc ?? []).length) > 0, '최근 공시의 성격(증자·전환사채·자사주·계약·실적)'); add(market.haltKnown !== false, market.warnFrom ? `거래정지·관리종목(관리종목은 ${market.warnFrom} 이후 지정 공시로 확인, 그 전 지정분은 빠질 수 있음)` : '거래정지·관리종목');
   return out;
 }
 
@@ -55,7 +55,8 @@ export function features(s, asof) {
   const per = s.eps > 0 ? last / s.eps : ni > 0 && niLow && cap ? cap / niLow : null, pbr = s.bps > 0 ? last / s.bps : eqLow && cap ? cap / eqLow : null;
   const roe = s.roe ?? (ni != null && eq > 0 ? +(ni / eq * 100).toFixed(1) : null), debt = s.debt ?? (s.liab != null && eq > 0 ? Math.round(s.liab / eq * 100) : null);
   const recent = (s.disc ?? []).filter((d) => days(d.date, asof) <= 20), spike = v[n - 1] / avg(v.slice(-21, -1));
-  return { code: s.code, name: s.name, market: s.market, sector: s.sector, last, ma20: ma(20), ma60: ma(60), r20: ret(20), r60: ret(60), vol20, atr, atrPct: atr / last, val20, hiGap: last / hi - 1, per, pbr, loss, roe, debt, div: s.div ?? null, fin: s.fin ?? null, recent, spike, ai: aiProxy(s, asof), halt: !!s.halt || v[n - 1] === 0, warn: !!s.warn, date: px[n - 1][0] };
+  const div = s.dps != null ? +(s.dps / last * 100).toFixed(2) : s.div ?? null;
+  return { major: s.major ?? null, fxb: s.fxb ?? null, rateb: s.rateb ?? null, peers: s.peers ?? [], code: s.code, name: s.name, market: s.market, sector: s.sector, last, ma20: ma(20), ma60: ma(60), r20: ret(20), r60: ret(60), vol20, atr, atrPct: atr / last, val20, hiGap: last / hi - 1, per, pbr, loss, roe, debt, div, fin: s.fin ?? null, recent, spike, ai: aiProxy(s, asof), halt: !!s.halt || v[n - 1] === 0, warn: !!s.warn, date: px[n - 1][0] };
 }
 const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 
@@ -81,8 +82,16 @@ export function screen(market, rules) {
     if (f.halt || f.warn) continue; if (f.val20 < 1e9) continue; // 거래정지(마지막 날 거래량 0 포함)와 관리종목은 후보에서 뺀다 // 거래대금 하루 10억 원 미만은 사고팔기 어렵다
     let tr = 0; if (f.last > f.ma60) { tr += 10; pro.push('가격이 60일 평균 위'); } else con.push('가격이 60일 평균 아래'); if (f.ma20 > f.ma60) { tr += 10; pro.push('20일 평균이 60일 평균 위'); } if (f.r60 > 0 && f.r60 < 0.6) tr += 5; else if (f.r60 >= 0.6) con.push(`60일 동안 ${(f.r60 * 100).toFixed(0)}% 올라 과열 가능성`);
     const na = []; let va = 0, vaMax = 20;
-    if (f.loss === true) { con.push(f.roe != null ? `적자(ROE ${f.roe}%)` : '최근 연간 적자'); } else if (f.per === null) { miss.push('PER 계산에 필요한 이익 자료 없음'); vaMax -= 12; } else if (f.per < 2) { vaMax -= 12; miss.push(`PER ${f.per.toFixed(1)}배는 일회성 이익이나 자회사 이익이 섞였을 수 있어 점수에서 뺌`); } else if (f.per < 8) { va += 12; pro.push(`PER ${f.per.toFixed(1)}배로 낮음`); } else if (f.per < 15) va += 8; else if (f.per > 30) con.push(`PER ${f.per.toFixed(1)}배로 높음`);
+    const sec = market.sectors?.[f.sector], notes = []; // 같은 업종 다섯 곳 이상일 때만 업종 안에서 견준다
+    const relPer = sec?.per && f.per && f.per >= 2 && f.loss !== true ? f.per / sec.per : null;
+    if (f.loss === true) { con.push(f.roe != null ? `적자(ROE ${f.roe}%)` : '최근 연간 적자'); } else if (relPer !== null) { if (relPer < 0.7) { va += 12; pro.push(`PER ${f.per.toFixed(1)}배, 같은 업종(${sec.n}곳) 중앙값 ${sec.per.toFixed(1)}배보다 낮음`); } else if (relPer < 1) va += 8; else if (relPer > 1.5) con.push(`PER ${f.per.toFixed(1)}배, 같은 업종 중앙값 ${sec.per.toFixed(1)}배보다 높음`); else va += 3; } else if (f.per === null) { miss.push('PER 계산에 필요한 이익 자료 없음'); vaMax -= 12; } else if (f.per < 2) { vaMax -= 12; miss.push(`PER ${f.per.toFixed(1)}배는 일회성 이익이나 자회사 이익이 섞였을 수 있어 점수에서 뺌`); } else if (f.per < 8) { va += 12; pro.push(`PER ${f.per.toFixed(1)}배로 낮음`); } else if (f.per < 15) va += 8; else if (f.per > 30) con.push(`PER ${f.per.toFixed(1)}배로 높음`);
     if (f.pbr === null) { miss.push('PBR 계산에 필요한 자본 자료 없음'); vaMax -= 8; } else if (f.pbr < 1) { va += 8; pro.push(`PBR ${f.pbr.toFixed(2)}배`); } else if (f.pbr < 2) va += 4;
+    if (f.div !== null) { if (f.div >= 3) { va += 3; pro.push(`배당수익률 ${f.div}%`); } else if (f.div >= 1.5) va += 1; } va = Math.min(va, vaMax);
+    if (f.major !== null) { if (f.major < 15) con.push(`최대주주 지분 ${f.major}%로 낮아 경영권 분쟁이나 지분 변동이 생길 수 있어요`); else if (f.major > 75) con.push(`최대주주 지분 ${f.major}%로 높아 시장에서 거래되는 주식이 적어요`); }
+    if (sec?.roe != null && f.roe != null) notes.push(`ROE ${f.roe}% · 같은 업종 중앙값 ${sec.roe.toFixed(1)}%`);
+    if (f.peers.length) notes.push(`같은 업종 큰 회사: ${f.peers.map((x) => x[1]).join(', ')}`);
+    const fx = f.fxb, rt = f.rateb; if (fx && Math.abs(fx[0]) >= 0.3 && Math.abs(fx[1]) >= 0.2) notes.push(`원/달러가 1% 오를 때 주가가 평균 ${fx[0] > 0 ? '+' : ''}${fx[0].toFixed(2)}% 움직였어요(상관 ${fx[1]}, 최근 ${fx[2]}거래일)`);
+    if (rt && Math.abs(rt[1]) >= 0.2) notes.push(`국고채 3년 금리가 0.1%p 오를 때 주가가 평균 ${rt[0] > 0 ? '+' : ''}${(rt[0] * 10).toFixed(2)}% 움직였어요(상관 ${rt[1]})`);
     let pf = 0, pfMax = 20; if (f.roe === null) { miss.push('ROE 자료 없음'); pfMax = 0; } else if (f.roe >= 12) { pf += 20; pro.push(`ROE ${f.roe}%`); } else if (f.roe >= 8) pf += 12; else if (f.roe < 0) { if (f.loss !== true) con.push(`ROE ${f.roe}%(적자)`); } else pf += 5;
     let st = 0, stMax = 15; if (f.vol20 < 0.015) st += 8; else if (f.vol20 < 0.025) st += 5; else con.push(`하루 변동이 커요(표준편차 ${(f.vol20 * 100).toFixed(1)}%)`); const fin = /금융|보험|지주/.test(f.sector ?? ''); if (f.debt === null) { miss.push('부채비율 자료 없음'); stMax -= 7; } else if (fin || (!f.sector && f.debt > 500)) { st += 3; miss.push(fin ? '금융·지주회사라 부채비율 대신 중간 점수(7점 중 3점)' : `부채비율 ${f.debt}%(금융회사일 수 있어 중간 점수 7점 중 3점)`); } else if (f.debt < 100) st += 7; else if (f.debt > 200) con.push(`부채비율 ${f.debt}%`); else st += 3;
     let ds = 5, dsMax = 10; const dk = market.discKnown !== false; if (!dk) { dsMax = 0; ds = 0; miss.push('공시 자료 없음'); } for (const d of f.recent) { if (d.tone > 0) { ds += 3; pro.push(`공시: ${d.title}(${d.date})`); } else if (d.tone < 0) { ds -= 5; con.push(`공시: ${d.title}(${d.date})`); } } ds = clamp(ds, 0, dsMax);
@@ -91,7 +100,7 @@ export function screen(market, rules) {
     const aiCut = f.ai ? f.ai.level * 2.5 : 0; if (f.ai?.level) con.push(`AI·자동 매매 쏠림 추정 ${f.ai.level}단계(거래량 ${f.ai.burst}배${f.ai.speed !== null ? `, 공시 당일 반영 ${Math.round(f.ai.speed * 100)}%` : ''}). 늦게 따라 사면 불리할 수 있어요`);
     const max = 25 + vaMax + pfMax + stMax + dsMax + 10, raw = tr + va + pf + st + ds + lq;
     const score = Math.round(clamp(raw / max * 100 - aiCut, 0, 100)); // 확인하지 못한 항목은 만점에서 빼고 100점으로 다시 맞춘다
-    out.push({ ...f, score, max, na, parts: { 추세: tr, 가치: vaMax ? va : null, 수익성: pfMax ? pf : null, 안정: st, 공시: dsMax ? ds : null, 유동성: lq, 'AI 쏠림': -aiCut }, pro, con, miss, verified: false, thin: max < 70 });
+    out.push({ ...f, score, max, na, parts: { 추세: tr, 가치: vaMax ? va : null, 수익성: pfMax ? pf : null, 안정: st, 공시: dsMax ? ds : null, 유동성: lq, 'AI 쏠림': -aiCut }, pro, con, miss, notes, verified: false, thin: max < 70 });
   }
   const crowd = out.filter((x) => x.score >= 60).length / Math.max(1, out.length); // 같은 조건에 걸린 종목이 많으면 신호가 흔하다는 뜻
   return { asof, sample: !!market.sample, source: market.source ?? '', crowd: +crowd.toFixed(2), list: out.sort((a, b) => b.score - a.score) };
