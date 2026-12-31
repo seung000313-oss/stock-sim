@@ -2,7 +2,7 @@
 // 상태 표시는 실제 상태(새 공시, 손절가 근접, 복습할 문제 등)가 있을 때만 붙인다. 숫자가 없으면 아무것도 붙이지 않는다.
 import { headline, line } from '../core/markets.js';
 import * as L from '../core/ledger.js';
-import { floorHtml, mountFloor } from './floor.js';
+import { themeOf } from './themes.js';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 // 방: 이름, 들어 있는 메뉴, 이동할 곳. 책상 방에는 담당 동료가 앉는다
@@ -34,11 +34,11 @@ function room(r, C, S) {
   return `<section class="oroom r-${r.id}" data-zone="${r.id}" style="grid-area:${r.id}"><button class="ohead" data-go="${rc?.go ?? r.go}"><b>${r.name}</b><small>${r.sub}</small>${chip(rc)}</button>${body}</section>`;
 }
 // 한 층 사무실 그림(3차 디자인). 칠판·화면 글은 실제 상태(S.note, 대표실 수익률)만 쓰고, 없으면 비운다
-function floor2(C, S) {
+function floor2(C, S, T, sky) {
   const people = Object.fromEntries(Object.keys(SHORT).filter((d) => C[d]).map((d) => [d, { name: first(C[d].name), role: SHORT[d], color: C[d].color, chip: S.who[d], go: S.who[d]?.go }])), B = S.boss ?? {};
   const boards = { ...S.note, boss: `<small>보유 수익률</small><b class="${B.ret > 0 ? 'up' : B.ret < 0 ? 'dn' : ''}">${esc(B.retText ?? '-')}</b>${B.short ? `<small>${esc(B.short)}</small>` : ''}` };
   for (const k of Object.keys(boards)) if (k !== 'boss') boards[k] = boards[k] ? esc(boards[k]) : '';
-  return floorHtml(ROOMS.map((r) => ({ ...r, chip: S.room[r.id] })), people, boards, 'assets/room/');
+  return T.floorHtml(ROOMS.map((r) => ({ ...r, chip: S.room[r.id] })), people, boards, T.dir, sky);
 }
 const skyOf = (now) => { const h = new Date(now + 9 * 36e5).getUTCHours(); return h >= 7 && h < 17 ? 'day' : h >= 17 && h < 19 ? 'dusk' : 'night'; };
 function furniture(r, S) { // 사람 없는 방은 가구 그림과 한 줄 요약
@@ -46,15 +46,16 @@ function furniture(r, S) { // 사람 없는 방은 가구 그림과 한 줄 요�
   if (r.id === 'boss') return `<button class="ofurn boss" data-go="ledger:hold"><i class="bdesk"></i><span class="bnum"><small>보유 수익률</small><b class="${b.ret > 0 ? 'up' : b.ret < 0 ? 'dn' : ''}">${b.retText ?? '-'}</b><small>${esc(b.note ?? '')}</small></span></button>`;
   const n = S.note?.[r.id]; return `<button class="ofurn f-${r.id}" data-go="${r.go}" aria-label="${r.name} 들어가기"><i></i><i></i><i></i>${n ? `<span class="onote">${esc(n)}</span>` : ''}</button>`;
 }
-export function officeHtml(C, S = {}, now = Date.now()) {
+export function officeHtml(C, S = {}, now = Date.now(), theme = 'wood') {
+  const T = themeOf(theme), sky = S.sky ?? skyOf(now);
   S = { who: {}, room: {}, ...S };
   const h = headline(now), ids = ROOMS.flatMap((r) => r.desks ?? []).filter((id) => C[id]), tick = [...(S.tick ?? []).map((t) => `<b>${esc(t.k)}</b><em>${esc(t.v)}</em><i>${esc(t.d)}</i>`), `<b>${h.big}</b><em>${h.at} ${h.big.includes('열림') ? '마감' : '개장'}</em>`], k = new Date(now + 9 * 36e5), clock = `${String(k.getUTCHours()).padStart(2, '0')}:${String(k.getUTCMinutes()).padStart(2, '0')}`;
-  return `<div class="office" id="office">
-  <div class="owin sky-${S.sky ?? skyOf(now)}${S.weather === 'rain' ? ' rain' : ''}"><canvas class="ocity" width="240" height="60" aria-hidden="true"></canvas>
+  return `<div class="office th-${T.id}" id="office" data-theme="${T.id}">
+  <div class="owin sky-${sky}${S.weather === 'rain' ? ' rain' : ''}"><canvas class="ocity" width="240" height="60" aria-hidden="true"></canvas>
     <div class="oboard" role="status"><span class="otick">${tick[0]}</span><span class="oclk">${clock}</span><small>${esc(line(h.kr, now))}</small><small>${esc(line(h.us, now))}</small>${S.asof ? `<small class="asof">국내 자료는 ${esc(S.asof)} 종가 기준</small>` : ''}<template class="oticks">${tick.slice(1).map((t) => `<span>${t}</span>`).join('')}</template></div>
     ${S.weather ? `<span class="owx">서울 ${esc(S.weatherText ?? '')} · 날씨 Open-Meteo</span>` : ''}</div>
   <div class="obody"><aside class="oroster" aria-label="동료">${ids.map((id) => `<button class="oface" data-go="${S.who[id]?.go ?? ROOMS.find((r) => r.desks?.includes(id))?.go ?? 'tales'}" data-who="${id}" style="--c:${C[id].color}"><img src="assets/cast/${id}-3.webp" alt=""><b>${esc(first(C[id].name))}</b>${chip(S.who[id])}</button>`).join('')}</aside>
-    <div class="ofloorw"><div class="ofloor" id="ofloor">${floor2(C, S)}</div></div></div>
+    <div class="ofloorw"><div class="ofloor" id="ofloor">${floor2(C, S, T, sky)}</div></div></div>
   <nav class="ozones" aria-label="구역">${[['all', '전체'], ...ROOMS.map((r) => [r.id, r.name])].map(([id, n]) => `<button data-zone-go="${id}"${id === 'all' ? ' class="on"' : ''}>${n}</button>`).join('')}</nav></div>`;
 }
 
@@ -79,7 +80,7 @@ export function mountOffice(root, now = Date.now(), mood = '') {
   stopOffice(); wrap = root.querySelector('#office'); if (!wrap) return; const cv = wrap.querySelector('.ocity'); city(cv, now, mood);
   const tk = wrap.querySelector('.otick'), list = [tk.innerHTML, ...[...wrap.querySelector('.oticks').content.children].map((e) => e.innerHTML)]; let i = 0;
   if (list.length > 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches) timer = setInterval(() => { if (!tk.isConnected) return stopOffice(); i = (i + 1) % list.length; tk.innerHTML = list[i]; }, 4000); // 전광판은 4초마다 다음 지표
-  const floor = wrap.querySelector('#ofloor'), fw = wrap.querySelector('.ofloorw'), toRoom = mountFloor(fw, wrap.querySelector('.owin'));
+  const floor = wrap.querySelector('#ofloor'), fw = wrap.querySelector('.ofloorw'), toRoom = themeOf(wrap.dataset.theme).mountFloor(fw, wrap.querySelector('.owin'));
   wrap.addEventListener('click', (e) => {
     const b = e.target.closest('[data-zone-go]'); if (!b) return;
     for (const x of wrap.querySelectorAll('[data-zone-go]')) x.classList.toggle('on', x === b);

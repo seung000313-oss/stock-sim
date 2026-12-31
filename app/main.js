@@ -23,6 +23,9 @@ import { setFx } from './fx.js';
 import { music, setMusic, duck, playing } from './bgm.js';
 import * as LD from './ledger.js';
 import { officeHtml, mountOffice, stopOffice, officeState } from './office.js';
+import { themeOf, pickerHtml } from './themes.js';
+const THEME = 'stock-sim:theme'; // 첫 화면 테마는 이 기기에만 둔다(저장 링크에 넣지 않는다)
+const theme = () => { try { return themeOf(localStorage.getItem(THEME)).id; } catch { return 'wood'; } };
 import { loadMarket, market } from './advise.js';
 
 const app = $('#app'), D = {}; let S, at = 'home', trail = [], line = 0, briefed = '', shown = 1, pick = [], after = null, offer = null, fresh = false; // fresh: 새 판을 내려받아 다시 열기만 하면 되는 상태
@@ -32,7 +35,7 @@ const keep = () => { DB.keep(S); }, seed = () => SEED ?? crypto.getRandomValues(
 const LEGAL = ['개인 투자 공부와 기록을 위해 만든 비공식 도구입니다. 어떤 증권사, 거래소, 정부 기관과도 제휴하거나 승인을 받지 않았습니다.', '투자 권유가 아닙니다. 매매를 실행하거나 종목을 추천하지 않고, 판단과 책임은 사용자에게 있습니다. 세율, 거래 시간 같은 제도는 바뀔 수 있으니 문제와 화면에 적힌 기준일과 출처를 확인하십시오.', '등장인물의 이름과 이야기는 새로 지었습니다. 실존 인물이 아닙니다. 훈련 문제의 사례 기업은 이름을 가리고, 결과를 공개할 때만 이름을 보입니다.', '장부(보유, 관심, 일지, 규칙)와 학습 기록은 이 기기의 브라우저에만 저장되고 외부로 보내지 않습니다. 이어하기 링크에는 학습 기록만 들어 있습니다. 글꼴: Pretendard, Galmuri (SIL OFL 1.1).'];
 
 // 화면 이동. at은 지금 화면, trail은 지나온 화면이다
-const FIND = { menu: K.menu, rules: U.rules, train: U.train, dex: K.dex, wrong: K.wrong, people: K.people, stat: K.stat, load: K.load, set: K.settings, con: K.concept, who: K.person, tales: T.list, ledger: LD.ledger, check: LD.check, paper: LD.paper, review: LD.review, today: LD.today_ };
+const FIND = { menu: K.menu, rules: U.rules, train: U.train, dex: K.dex, wrong: K.wrong, people: K.people, stat: K.stat, load: K.load, set: K.settings, con: K.concept, who: K.person, tales: T.list, theme: () => { top('<h1>첫 화면 테마</h1>'); return pickerHtml(theme()); }, ledger: LD.ledger, check: LD.check, paper: LD.paper, review: LD.review, today: LD.today_ };
 function render() {
   $('#top').inert = false; P.stop(); T.stop(); G.stop(); C.stop(); stopOffice(); const [k, v] = at.split(':'); try { sessionStorage.setItem('stock-sim:at', at); } catch { /* 없어도 된다 */ }
   if (k === 'hub') return hub(); if (k === 'run') return S.run ? draw() : home(); if (k === 'practice') return practice(v); if (k === 'home') return home(); if (k === 'story') return story(v); if (k === 'guide') return guide(v);
@@ -56,7 +59,7 @@ function home(stay = false) {
 }
 function hub() { // 첫 화면: 투자 사무실 한 층. 방과 책상을 누르면 그 메뉴로 가고, 머리 위 표시는 실제 상태만 보여 준다
   C.stop(); P.stop(); T.stop(); $('#top').inert = false; phase('home'); at = 'hub'; trail = []; top('<h1>투자 복기실</h1>', true);
-  const draw = () => { const st = officeState({ LG: LD.ledgerState(), M: market(), log: S.log, joined: owned(D.B, S.star), next: nextSub(D.B, S.star) }); app.innerHTML = `<main class="page p-office">${officeHtml(D.cast, st)}</main>`; mountOffice(app, Date.now(), st.mood); };
+  const draw = () => { const st = officeState({ LG: LD.ledgerState(), M: market(), log: S.log, joined: owned(D.B, S.star), next: nextSub(D.B, S.star) }); app.innerHTML = `<main class="page p-office">${officeHtml(D.cast, st, Date.now(), theme())}</main>`; mountOffice(app, Date.now(), st.mood); };
   draw(); if (!market()) loadMarket().then((ok) => { if (ok && at === 'hub' && $('#office', app)) draw(); });
 }
 function guide(v) { // 개념 도감. 원고는 처음 열 때 읽는다
@@ -149,8 +152,9 @@ function twice(e) { // 화면이 바뀐 직후 같은 자리를 한 번 더 누�
 }
 document.addEventListener('click', (e) => {
   const m = e.target.closest?.('.veil mark'); if (m) return G.peek(m);
-  const b = e.target.closest?.('[data-go],[data-act],[data-way],[data-drill],[data-poke],[data-stage],[data-solo],[data-pick],[data-train],[data-issue]'); if (!b || b.disabled || !S || twice(e)) return; const d = b.dataset;
+  const b = e.target.closest?.('[data-go],[data-act],[data-way],[data-drill],[data-poke],[data-stage],[data-solo],[data-pick],[data-train],[data-issue],[data-theme-pick]'); if (!b || b.disabled || !S || twice(e)) return; const d = b.dataset;
   if (d.act === 'hint' || d.act === 'go' || (d.act === 'next' && S.run?.phase !== 'rested')) return; sfx('tap'); // 문제 화면이 직접 맡는 단추
+  if (d.themePick) { try { localStorage.setItem(THEME, themeOf(d.themePick).id); } catch { /* 저장이 막히면 이번에만 바뀐다 */ } return go('hub'); }
   if (d.go) go(d.go); else if (d.issue) { const n = Number(d.issue); if (S.tale[`b${n}-o`]?.ends) issue(n); else { if ($('.start', app)) home(); go(`story:b${n}-o`); } } else if (d.way) { S.run = choose(D.bank, D.B, S.log, S.tick, S.run, Number(d.way)); keep(); draw(); } else if (d.drill) begin({ mate: S.mate, concept: d.drill, choice: !stageOpen(D.B, S.star, 4) }); else if (d.train) go(`practice:${d.train}`);
   else if (d.stage) { const n = Number(d.stage); if (n >= 1 && n <= D.B.stages.length) { shown = n; home(true); $(`.turn[data-stage="${n + 1}"]:not(:disabled),.turn`)?.focus({ preventScroll: true }); } } else if (d.solo) { if (at.startsWith('sub:')) enter(at.split(':')[1], [d.solo]); }
   else if (d.pick) { const u = findSub(D.B, at.split(':')[1]), y = app.scrollTop; pick = pick.includes(d.pick) ? pick.filter((m) => m !== d.pick) : [...pick, d.pick].slice(-u.team); render(); app.scrollTop = y; $(`[data-pick="${d.pick}"]`)?.focus({ preventScroll: true }); }
