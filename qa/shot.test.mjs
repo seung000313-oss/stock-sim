@@ -20,3 +20,24 @@ test('손절가·목표가: 평균 단가 기준, 이미 손절가 아래면 따
   assert.equal(e.state, 'below'); assert.ok(e.stop < 70000 && e.target > 70000 && e.reStop < 62000); assert.equal(e.verified, false);
   assert.equal(exits({ avg: 70000, last: 71000 }).state, 'ok'); assert.equal(exits({ avg: 0 }), null);
 });
+import { parsePL, signCheck, mergeShots, fuse } from '../core/shotread.js';
+import { snapName, nameIndex } from '../core/shot.js';
+test('토스 손익 글줄: 원 있음·없음, 쉼표를 점으로 읽은 경우, 괄호 안 부호 없음', () => {
+  assert.deepEqual([parsePL('-1,234,500원 (-12.3%)').amt, parsePL('-1,234,500원 (-12.3%)').pct, parsePL('-1,234,500원 (-12.3%)').sign], [1234500, 12.3, -1]);
+  const p = parsePL('-45.678 (31.2%)'); assert.equal(p.amt, 45678); assert.equal(p.pct, 31.2);
+  assert.ok(parsePL('-99.420원(-4199)').pcts.includes(4.1), "'%'를 9로 읽어도 4.1% 후보가 있다");
+});
+test('부호: 글자 색을 먼저 믿고 수익률로 숫자를 확인한다', () => {
+  assert.deepEqual(signCheck(1_000_000, 250_000, 33.3, 1), { s: 1, ok: true }); // 이익 25만 원, 원금 75만 원
+  assert.deepEqual(signCheck(1_000_000, 250_000, 20.0, -1), { s: -1, ok: true }); // 손실 25만 원, 원금 125만 원
+  assert.equal(signCheck(1_000_000, 250_000, 20.0, null).s, -1); assert.equal(signCheck(1_000_000, 250_000, 50, -1).ok, false);
+});
+test('여러 장: 겹쳐 찍힌 같은 칸만 하나로, 다른 계좌 보유는 따로 두고 합계·가중 평균을 붙인다', () => {
+  const a = { name: '가상전자', code: 'X1', qty: 10, value: 100000, pl: -10000, avg: 11000 }, b = { name: '가상전자', code: 'X1', qty: 10, value: 100000, pl: 5000, avg: 9500 };
+  const r = mergeShots([[a], [a, b]]); assert.equal(r.length, 2); assert.deepEqual(r[0].group, { n: 2, qty: 20, avg: 10250 });
+});
+test('이름: 한글을 깨뜨린 영문 설정 글자와 한글 설정 글자를 이어 붙이고, 목록 이름에만 맞춘다', () => {
+  assert.equal(fuse('TIGER O|=S&P900', '668 미국5890900'), 'TIGER 미국S&P900');
+  const ix = nameIndex([['X1', '쎄가상렉아이', 'KOSDAQ', null, 1000, 'd'], ['X2', '이닉스가', 'KOSDAQ', null, 1000, 'd']]);
+  assert.equal(snapName(['쓰가상렉아이'], ix).x?.code, 'X1'); assert.equal(snapName(['완전히다른이름회사'], ix).x, null);
+});

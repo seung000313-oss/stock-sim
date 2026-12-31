@@ -4,7 +4,7 @@
 
 const ACCT = /(?<![\d,.])\d{2,6}\s?[-‐–]\s?\d{2,8}(\s?[-‐–]\s?\d{1,8})?(?![\d,.])/; // 계좌번호 모양(쉼표가 붙은 금액 '287,000 -43,500'은 제외)
 const squash = (t) => t.replace(/\s+/g, '').replace(/[|·•]/g, '');
-const numOf = (t) => { // '49,8001'처럼 '원'을 숫자로 잘못 읽은 꼬리는 세 자리 묶음까지만 쓴다
+export const numOf = (t) => { // '49,8001'처럼 '원'을 숫자로 잘못 읽은 꼬리는 세 자리 묶음까지만 쓴다
   const u = String(t).replace(/(?<=\d)[oO](?=[\d,])/g, '0'), g = u.match(/-?\d{1,3}(,\d{3})+/), m = u.match(/-?\d+(\.\d+)?/);
   const hit = g && (!m || g.index <= m.index) ? g[0] : m?.[0]; return hit ? Number(hit.replace(/,/g, '')) : null;
 };
@@ -21,7 +21,8 @@ export function nameIndex(names) {
 function findName(line, ix) {
   const s = squash(line); if (s.length < 2) return null;
   const code = s.match(/(?<!\d)\d{6}(?!\d)/); if (code && ix.byCode.has(code[0])) return ix.byCode.get(code[0]);
-  for (const x of ix.list) if (s.includes(x.key)) return x;
+  const headTok = squash(String(line).trim().split(/\s{2,}|\s(?=[+\-]?\d[\d,]*(\s|$))/)[0]).replace(/[\d,.%+\-]+$/, '');
+  for (const x of ix.list) if (s.includes(x.key) && x.key.length >= headTok.length * 0.8) return x; // 이름 일부만 겹치는 다른 종목('…하이닉스' 속 '이닉스')은 받지 않는다
   // 영문이 섞인 이름(SK하이닉스, HD현대)은 OCR이 '5하이닉스'처럼 읽기도 해서, 첫 낱말을 가장 가까운 이름 하나에 맞춘다
   const head = squash(String(line).trim().split(/\s{2,}|\s(?=[+\-]?\d[\d,]*(\s|$))/)[0]).replace(/[\d,.%+\-]+$/, ''); if (head.length < 3 || /^[\d,.\s%+\-원주]+$/.test(head)) return null;
   let best = null, bd = 9, tie = false;
@@ -57,4 +58,24 @@ export function parseHoldings(lines, names) {
     return r;
   });
   return { rows, header: cols, lines: clean.length };
+}
+
+// 한글은 자모로 풀고, OCR이 자주 헷갈리는 글자(I·l·|·1, O·0, S·5, B·8)는 같은 글자로 본다
+const CON = { l: 'I', '|': 'I', '!': 'I', '1': 'I', i: 'I', o: 'O', '0': 'O', s: 'S', '5': 'S', '8': 'B', '6': 'G', z: 'Z', '2': 'Z' };
+const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ', JUNG = 'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ', JONG = ' ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ';
+export function canon(t) {
+  let o = ''; for (const ch of String(t).replace(/\s+/g, '')) { const c = ch.charCodeAt(0) - 0xac00; if (c >= 0 && c < 11172) { o += CHO[Math.floor(c / 588)] + JUNG[Math.floor((c % 588) / 28)] + (c % 28 ? JONG[c % 28] : ''); } else o += CON[ch] ?? CON[ch.toLowerCase()] ?? ch.toUpperCase(); }
+  return o;
+}
+const odd = (t) => (String(t).match(/[^가-힣A-Za-z0-9 &.\-]/g) ?? []).length;
+// 읽은 이름 후보 여러 개를 목록의 이름 하나에 맞춘다. 비슷한 이름이 둘 이상이거나 많이 다르면 맞추지 않고 읽은 글자를 그대로 쓴다
+export function snapName(cands, ix) {
+  const cs = cands.map((t) => String(t ?? '').trim()).filter(Boolean); let best = null, bd = 9, second = 9;
+  for (const t of cs) {
+    const ct = canon(t); if (ct.length < 2) continue; const exact = ix.byName.get(squash(t)); if (exact) return { x: exact, guess: false, text: exact.name };
+    for (const x of ix.list) { const ck = x.ckey ?? (x.ckey = canon(x.name)); if (Math.abs(ck.length - ct.length) > Math.max(2, ct.length * 0.3)) continue; const d = lev(ct, ck) / Math.max(ck.length, ct.length); if (d < bd) { second = bd; bd = d; best = x; } else if (d < second && x !== best) second = d; }
+  }
+  const text = [...cs].sort((a, b) => odd(a) - odd(b))[0] ?? '';
+  if (best && bd <= 0.26 && second - bd >= 0.08) return { x: best, guess: bd > 0, text: best.name };
+  return { x: null, guess: false, text: text.replace(/[|\]\[{}!]/g, '').replace(/\s{2,}/g, ' ') };
 }

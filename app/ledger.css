@@ -63,3 +63,4 @@
 .srows{list-style:none;padding:0;margin:8px 0;display:grid;gap:10px}.srows li{background:var(--paper);box-shadow:var(--box);padding:8px 10px}
 .son{display:flex;align-items:center;gap:8px;margin:6px 0;font-weight:700}.son input{width:22px;height:22px}
 .srows .fld small{font-weight:400;color:var(--sub)}
+.srows li.snone{opacity:.8;border-left:4px solid var(--sub)}
