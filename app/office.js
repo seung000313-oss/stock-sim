@@ -3,6 +3,7 @@
 import { headline, line } from '../core/markets.js';
 import * as L from '../core/ledger.js';
 import { themeOf } from './themes.js';
+import { seatMotion } from './seatmotion.js';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 // 방: 이름, 들어 있는 메뉴, 이동할 곳. 책상 방에는 담당 동료가 앉는다
@@ -36,6 +37,7 @@ function room(r, C, S) {
 // 한 층 사무실 그림(3차 디자인). 칠판·화면 글은 실제 상태(S.note, 대표실 수익률)만 쓰고, 없으면 비운다
 function floor2(C, S, T, sky) {
   const people = Object.fromEntries(Object.keys(SHORT).filter((d) => C[d]).map((d) => [d, { name: first(C[d].name), role: SHORT[d], color: C[d].color, chip: S.who[d], go: S.who[d]?.go }])), B = S.boss ?? {};
+  talk = Object.fromEntries(Object.keys(people).filter((d) => !people[d].chip?.t).map((d) => [d, (C[d].hi ?? []).filter((t) => t.length <= 28)])); // 말풍선: 머리 위 표시가 없는 사람의 짧은 인사말
   const boards = { ...S.note, boss: `<small>보유 수익률</small><b class="${B.ret > 0 ? 'up' : B.ret < 0 ? 'dn' : ''}">${esc(B.retText ?? '-')}</b>${B.short ? `<small>${esc(B.short)}</small>` : ''}` };
   for (const k of Object.keys(boards)) if (k !== 'boss') boards[k] = boards[k] ? esc(boards[k]) : '';
   return T.floorHtml(ROOMS.map((r) => ({ ...r, chip: S.room[r.id] })), people, boards, T.dir, sky);
@@ -74,13 +76,13 @@ function city(cv, now, mood) {
   g.fillStyle = '#1b1a3a'; g.fillRect(0, 39, W, 1); for (let x = 30; x < W; x += 60) g.fillRect(x, 40, 1, 2); // 다리
   g.fillStyle = ph === 'night' ? '#2c3a2e' : '#7cbf72'; g.fillRect(0, 52, W, 8);
 }
-let wrap = null, timer = 0;
-export function stopOffice() { clearInterval(timer); wrap = null; }
+let wrap = null, timer = 0, still = () => {}, talk = {};
+export function stopOffice() { clearInterval(timer); still(); still = () => {}; wrap = null; }
 export function mountOffice(root, now = Date.now(), mood = '') {
   stopOffice(); wrap = root.querySelector('#office'); if (!wrap) return; const cv = wrap.querySelector('.ocity'); city(cv, now, mood);
   const tk = wrap.querySelector('.otick'), list = [tk.innerHTML, ...[...wrap.querySelector('.oticks').content.children].map((e) => e.innerHTML)]; let i = 0;
   if (list.length > 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches) timer = setInterval(() => { if (!tk.isConnected) return stopOffice(); i = (i + 1) % list.length; tk.innerHTML = list[i]; }, 4000); // 전광판은 4초마다 다음 지표
-  const floor = wrap.querySelector('#ofloor'), fw = wrap.querySelector('.ofloorw'), toRoom = themeOf(wrap.dataset.theme).mountFloor(fw, wrap.querySelector('.owin'));
+  const floor = wrap.querySelector('#ofloor'), fw = wrap.querySelector('.ofloorw'), toRoom = themeOf(wrap.dataset.theme).mountFloor(fw, wrap.querySelector('.owin')); still = seatMotion(floor, talk);
   wrap.addEventListener('click', (e) => {
     const b = e.target.closest('[data-zone-go]'); if (!b) return;
     for (const x of wrap.querySelectorAll('[data-zone-go]')) x.classList.toggle('on', x === b);

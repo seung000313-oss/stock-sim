@@ -1,0 +1,33 @@
+// 첫 화면에 앉은 인물의 움직임. 두 테마가 같이 쓴다.
+// 그림 형식: assets/room/seat/<인물>.webp 한 장에 128x192 칸 네 개를 옆으로(512x192).
+// 칸 순서: 0 타자(기본), 1 인물별 동작, 2 말하기, 3 눈 감음(0과 같은 자세). 칸이 하나(128x192)뿐인 그림은 움직이지 않는다.
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const span = (a, b) => a + Math.random() * (b - a);
+export function seatMotion(root, say = {}) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return () => {};
+  const seats = [...root.querySelectorAll('img.rsit, img.nsit')].map((img) => ({ img, who: img.src.match(/seat\/([a-z]+)\.webp/)?.[1], busy: 0, blink: performance.now() + span(1500, 6000) }));
+  const ready = (s) => s.img.naturalWidth >= s.img.naturalHeight * 2; // 네 칸 그림만
+  seats.forEach((s) => { const on = () => { if (ready(s)) s.img.classList.add('smo'); }; if (s.img.complete) on(); else s.img.addEventListener('load', on, { once: true }); });
+  const set = (s, f) => s.img.style.setProperty('--f', f);
+  const hit = (who) => root.querySelector(`[data-who="${who}"]`);
+  let nextAct = performance.now() + span(4000, 9000), nextTalk = performance.now() + span(6000, 11000);
+  const tick = () => {
+    if (!root.isConnected) return stop();
+    if (document.hidden) return;
+    const now = performance.now(), live = seats.filter((s) => s.img.classList.contains('smo'));
+    for (const s of live) {
+      if (s.busy && now > s.busy) { s.busy = 0; set(s, 0); hit(s.who)?.querySelector('.ssay')?.remove(); }
+      if (!s.busy && now > s.blink) { set(s, 3); s.busy = now + 160; s.blink = now + span(2500, 6500); }
+    }
+    const free = live.filter((s) => !s.busy);
+    if (free.length && now > nextAct) { const s = pick(free); set(s, 1); s.busy = now + span(2200, 3200); nextAct = now + span(5000, 11000); }
+    const talkers = free.filter((s) => !s.busy && say[s.who]?.length); // say에는 머리 위 표시가 없는 사람만 넣는다
+    if (talkers.length && now > nextTalk) {
+      const s = pick(talkers), h = hit(s.who); set(s, 2); s.busy = now + 3200; nextTalk = now + span(7000, 13000);
+      if (h && !h.querySelector('.ssay')) { const b = document.createElement('span'); b.className = 'ssay'; b.setAttribute('aria-hidden', 'true'); b.textContent = pick(say[s.who]); h.append(b); }
+    }
+  };
+  const id = setInterval(tick, 120);
+  function stop() { clearInterval(id); seats.forEach((s) => set(s, 0)); root.querySelectorAll('.ssay').forEach((e) => e.remove()); }
+  return stop;
+}
