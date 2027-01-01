@@ -80,7 +80,8 @@ def day_prices(d):
     for e in errs: print('시세 오류', mask(e), '|', explain(e))
     try: raw('https://opendart.fss.or.kr/', tries=1); print('참고: 오픈DART 사이트에는 연결됨')
     except Exception as e: print('참고: 오픈DART 사이트도 연결 안 됨(해외 접속 차단 가능성)', mask(e))
-    raise SystemExit('시세 주소에 연결하지 못했어요')
+    raise Unreachable('시세 주소에 연결하지 못했어요')
+class Unreachable(Exception): pass  # 시세 서버가 응답하지 않음: 지난 시세로 사이트를 만든다
 def probe():  # 작은 요청으로 연결 상태를 먼저 본다(키는 기록하지 않는다)
     for u in (PRICE_API, PRICE_API_V3):
         for rows, bas in ((1, '20261217'), (10, (dt.date.today() - dt.timedelta(days=1)).strftime('%Y%m%d'))):
@@ -92,7 +93,10 @@ store = load('px.json', {'days': [], 'meta': {}, 'px': {}})
 have = set(store['days']); today = dt.date.today(); d = today - dt.timedelta(days=1); calls = 0
 while calls < 230:
     if d.weekday() < 5 and d.isoformat() not in have:
-        t = time.time(); rows = day_prices(d); calls += 1
+        t = time.time()
+        try: rows = day_prices(d)
+        except Unreachable as e: log('시세 서버가 응답하지 않아 새 날짜는 받지 않고 지난 시세로 이어 가요:', e); break
+        calls += 1
         if calls <= 3: log('시세 한 날 받는 데', round(time.time() - t, 1), '초,', len(rows), '종목')
         if calls % 10 == 1: log('시세', d.isoformat(), len(rows), '종목'); keep('px.json', store)  # 중간에 멈춰도 받은 날은 남긴다
         if rows:
