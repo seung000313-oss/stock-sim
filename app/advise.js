@@ -69,7 +69,7 @@ export function advise(LG) {
   <section class="adv-rules"><h2 class="sh">제안 규칙 ${badge('검증 전', 'warn')}</h2><ul class="afields"><li><small>한 번 손절할 때 손실</small><b>${R.riskPct}% · ${won(P.capital * R.riskPct / 100)}원</b></li><li><small>종목당 비중</small><b>${R.maxWeight}%까지</b></li><li><small>업종당 비중</small><b>${R.sectorKnown ? `${R.maxSector}%까지` : '업종 자료 없어 점검 못 함'}</b></li><li><small>보유 기간</small><b>${R.holdDays}거래일, ${R.review}일마다 점검</b></li></ul><ul class="awhy">${R.why.map((t) => `<li>${esc(t)}</li>`).join('')}</ul><button class="btn" data-act="apuse">이 규칙을 내 규칙에 넣기</button></section>
   ${iss.length ? `<section><h2 class="sh">내 종목 이슈</h2><ul class="aiss">${iss.map((x) => `<li class="t${x.tone}">${badge(x.kind === 'disc' ? '공시' : x.kind === 'earn' ? '실적' : '가격')}<b>${esc(x.name)}</b> ${esc(x.t)} <small>${esc(x.date)}</small></li>`).join('')}</ul></section>` : ''}
   ${stratHtml(rg)}
-  <section><h2 class="sh">${rg?.mode === 'bear' ? '참고 목록(하락장이라 새로 사지 않아요)' : rec ? '이번 주 추천' : '참고 목록'} ${rec ? badge('과거 시험 통과', '') : badge('무작위보다 낫다는 근거 없음', 'warn')}</h2>${testHtml()}<p class="src">같은 조건을 통과한 종목이 전체의 ${Math.round(S.crowd * 100)}%예요.${S.crowd > 0.4 ? ' 신호가 흔한 시기라 다른 사람과 자동 매매도 같은 종목을 볼 가능성이 커요.' : ''}</p>
+  <section><h2 class="sh">${rg?.mode === 'bear' ? '참고 목록(하락장이라 새로 사지 않아요)' : rec ? '이번 주 추천' : '참고 목록'} ${SR?.pass ? badge('과거 시험 통과', '') : badge('무작위보다 낫다는 근거 없음', 'warn')}</h2>${testHtml(rg)}<p class="src">같은 조건을 통과한 종목이 전체의 ${Math.round(S.crowd * 100)}%예요.${S.crowd > 0.4 ? ' 신호가 흔한 시기라 다른 사람과 자동 매매도 같은 종목을 볼 가능성이 커요.' : ''}</p>
   ${top5.length ? `<ol class="acands">${top5.map((c) => card(c, rg?.mode === 'bear' ? null : A.plan(c, R, P.capital, heldValue(LG, c.code)), mine.has(c.code), rg)).join('')}</ol>` : '<p>오늘은 기준을 넘은 후보가 없어요. 사지 않는 것도 계획이에요.</p>'}</section>
   ${fills(LG)}${form}${vars()}`;
 }
@@ -80,13 +80,13 @@ function pick(S, R) {
   return SC.rank(base(), fam).map((x) => ({ ...x.f, code: x.code, name: x.name, sector: x.etf ? 'ETF' : x.sector, score: x.score, max: 100, parts: {}, pro: x.why, con: [], miss: x.etf ? ['재무(ETF라 보지 않음)'] : [], notes: [], thin: false }));
 }
 const pct = (x) => (x == null ? '확인 못 함' : `${x > 0 ? '+' : ''}${(x * 100).toFixed(1)}%`);
-function testHtml() {
+function testHtml(rg) {
   const us = '<p class="src">미국 주식은 날마다 시세를 받지 못해(재무만 받아요) 후보에 넣지 않아요. 보유 평가에서만 재무로 살펴요.</p>';
   if (!SR) return `<div class="atest"><p>새 고르기 시험이 아직 끝나지 않아 예전 점수로 골랐어요. 예전 점수는 지난 시험(2023-03~2026-12)에서 무작위로 고른 30번 가운데 20번보다 못했어요. 그래서 '추천'이 아니라 참고 목록으로만 보여요.</p></div>${us}`;
   const T = SR.test, tr = SR.train, fams = Object.keys(tr.fam).length, etf = SC.FAMILIES[SR.chosen]?.etf;
   return `<div class="atest"><p>고르는 법: <b>${esc(SR.chosenName)}</b>. ${esc(tr.span.join('~'))} 자료로 ${fams - 1}가지 방법과 예전 점수를 견줘 가장 나은 것을 골랐고, 그 뒤 ${esc(T.span.join('~'))}에 한 번만 확인했어요(확인 뒤 기준을 바꾸지 않았어요).</p>
-  <ul class="afields"><li><small>확인 기간 수익률</small><b>${pct(T.chosen.ret)}</b></li><li><small>비용 빼기 전</small><b>${pct(T.chosenGross?.ret)}</b></li><li><small>무작위 200번 가운데</small><b>${Math.round(T.beat * 100)}%보다 나음</b></li><li><small>무작위 가운데 값</small><b>${pct(T.random.p50)}</b></li><li><small>코스피</small><b>${pct(T.kospi)}</b></li><li><small>예전 점수</small><b>${pct(T.site?.ret)}</b></li></ul>
-  <p>${SR.pass ? `무작위 75% 위치(${pct(T.random.p75)})보다 높아 '추천'으로 보여요.` : `무작위 75% 위치(${pct(T.random.p75)})보다 높지 않아 '추천' 대신 참고 목록으로 보여요.`}${T.kospi != null && T.chosen.ret < T.kospi ? ' 같은 기간 코스피보다는 낮았어요.' : ''}${etf ? ' ETF도 함께 골라요(레버리지·인버스·채권·금리·통화 ETF 제외).' : ''}</p><p class="src">${esc(SR.universe)}. ${esc(SR.rule)} 기준일 ${esc(SR.asof)}</p></div>${us}`;
+  <ul class="afields"><li><small>확인 기간 수익률(비용 뺀 뒤)</small><b>${pct(T.chosen.ret)}</b></li><li><small>비용 빼기 전</small><b>${pct(T.chosenGross?.ret)}</b></li><li><small>무작위 200번 가운데</small><b>${Math.round(T.beat * 100)}%보다 나음</b></li><li><small>무작위 가운데 값</small><b>${pct(T.random.p50)}</b></li><li><small>코스피</small><b>${pct(T.kospi)}</b></li><li><small>예전 점수</small><b>${pct(T.site?.ret)}</b></li></ul>
+  <p>${SR.pass ? `무작위 75% 위치(${pct(T.random.p75)})보다 높아 시험을 통과했어요.${rg?.mode === 'bear' ? ' 다만 지금은 하락장이라 새로 사지 않는 전략에 따라 참고 목록으로 보여요.' : " 그래서 '추천'으로 보여요."}` : `무작위 75% 위치(${pct(T.random.p75)})보다 높지 않아 '추천' 대신 참고 목록으로 보여요.`}${T.kospi != null && T.chosen.ret < T.kospi ? ` 같은 기간 코스피(${pct(T.kospi)})보다는 크게 낮았어요.` : ''}${T.site?.ret > T.chosen.ret ? ` 예전 점수는 확인 기간에 ${pct(T.site.ret)}로 더 높았지만, 앞 기간 성적으로 미리 고르는 규칙이라 바꾸지 않았어요.` : ''}${T.chosenBearSkip ? ` 하락장에 새로 사지 않았다면 ${pct(T.chosenBearSkip.ret)}였어요.` : ''}${etf ? ' ETF도 함께 골라요(레버리지·인버스·채권·금리·통화 ETF 제외).' : ''}</p><p class="src">${esc(SR.universe)}. ${esc(SR.rule)} 기준일 ${esc(SR.asof)}</p></div>${us}`;
 }
 // 시장 상황에 맞춘 규칙: 횡보장은 종목당 비중을 절반으로, 손절을 좁게, 보유를 짧게. 하락장은 새로 사지 않는다(매매 계획을 내지 않음)
 function rules(P) {
