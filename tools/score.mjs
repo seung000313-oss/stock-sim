@@ -24,6 +24,7 @@ for (const f of files) {
 }
 log('거래일', days.length, 'ETF 있는 날', etfDays, '종목', ser.size);
 const kospi = fs.existsSync(`${DIR}/kospi.json`) ? JSON.parse(fs.readFileSync(`${DIR}/kospi.json`, 'utf8')) : {};
+if (Object.keys(kospi).length < 200) { console.log('코스피 자료가 모자라 결과를 쓰지 않아요(예전 결과를 그대로 둠)'); process.exit(0); }
 const fin = fs.existsSync(`${DIR}/fin.json`) ? JSON.parse(fs.readFileSync(`${DIR}/fin.json`, 'utf8')) : {};
 const idx = new Map([...ser].map(([c, a]) => [c, new Map(a.map((r, i) => [r[0], i]))]));
 const upTo = (c, d) => { const a = ser.get(c), i = idx.get(c)?.get(d); return i == null ? null : a.slice(Math.max(0, i + 1 - LOOK), i + 1); };

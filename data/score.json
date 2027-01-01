@@ -59,7 +59,7 @@
    "p50": -0.3194,
    "p75": -0.1733
   },
-  "kospi": null
+  "kospi": -0.0295
  },
  "chosen": "qmom",
  "chosenName": "ROE·60일 상승률 높고 변동 작은 순(흑자만)",
@@ -84,8 +84,8 @@
    "weeks": 103
   },
   "chosenBearSkip": {
-   "ret": 0.2516,
-   "mdd": -0.4399,
+   "ret": 0.6061,
+   "mdd": -0.2612,
    "weeks": 103
   },
   "random": {
@@ -94,7 +94,7 @@
    "p75": 0.2907
   },
   "beat": 0.825,
-  "kospi": null
+  "kospi": 1.1836
  },
  "pass": true
 }
