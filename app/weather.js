@@ -64,6 +64,22 @@ const clock = (now) => { const k = seoul(now); return `${String(k.getUTCHours())
 function skyOfEl(el, sky) { // 바뀐 곳만 고친다(그림을 다시 받지 않게)
   const cur = el.querySelector('.owin,.nfloor'); return !cur || !cur.classList.contains(`sky-${sky}`);
 }
+// 나무 사무실 그림(stage-wood, 2000×675)의 벽시계 두 개: 그려진 바늘을 판 색으로 덮고 서울 시각 바늘을 다시 그린다
+const CLOCKS = [[850, 124], [1150, 124]], FACE = [255, 250, 240], HAND = [24, 18, 30], PIN = [184, 24, 42];
+function hands(cv, now) {
+  const g = cv.getContext('2d'), d = g.createImageData(15, 15), px = (x, y, c) => { if (x < 0 || y < 0 || x > 14 || y > 14) return; const i = (y * 15 + x) * 4; d.data.set([...c, 255], i); };
+  for (let y = 0; y < 15; y++) for (let x = 0; x < 15; x++) if ((x - 7) ** 2 + (y - 7) ** 2 <= 40) px(x, y, FACE);
+  const line = (deg, len) => { const r = (deg - 90) * Math.PI / 180, x1 = Math.round(7 + Math.cos(r) * len), y1 = Math.round(7 + Math.sin(r) * len); let x = 7, y = 7; const dx = Math.abs(x1 - x), dy = -Math.abs(y1 - y), sx = x < x1 ? 1 : -1, sy = y < y1 ? 1 : -1; let e = dx + dy; for (;;) { px(x, y, HAND); if (x === x1 && y === y1) break; const e2 = 2 * e; if (e2 >= dy) { e += dy; x += sx; } if (e2 <= dx) { e += dx; y += sy; } } };
+  const k = seoul(now), h = k.getUTCHours() % 12, m = k.getUTCMinutes();
+  line(m * 6, 5); line(h * 30 + m / 2, 3.4); px(7, 7, PIN);
+  g.putImageData(d, 0, 0);
+}
+function wallClocks(fl, now) {
+  if (!fl.querySelector(':scope > .nbg')?.src.includes('stage-wood')) return;
+  let cs = fl.querySelectorAll(':scope > .wclk');
+  if (!cs.length) cs = CLOCKS.map(([x, y]) => { const c = document.createElement('canvas'); c.className = 'wclk'; c.width = c.height = 15; c.setAttribute('aria-hidden', 'true'); c.style.cssText = `--cx:${x};--cy:${y}`; fl.querySelector(':scope > .nbg').after(c); return c; });
+  const key = clock(now); cs.forEach((c) => { if (c.dataset.t !== key) { hands(c, now); c.dataset.t = key; } });
+}
 export function paintSky(root = document, now = Date.now()) {
   const sky = skyNow(now), w = wxNow(now), kind = w?.kind ?? 'clear';
   root.querySelectorAll('#office').forEach((o) => {
@@ -72,6 +88,7 @@ export function paintSky(root = document, now = Date.now()) {
     const c = o.querySelector('.oclk'), t = clock(now); if (c && c.textContent !== t) c.textContent = t;
     label(o.dataset.theme === 'neon' ? o.querySelector('.nscreen') : o.querySelector('.owin'), w);
   });
+  root.querySelectorAll('.th-wood .nfloor').forEach((f) => wallClocks(f, now));
   root.querySelectorAll('.rscene').forEach((r) => { // 방 안 화면의 풍경 띠·기둥
     const win = r.querySelector('.owin'); if (win && !win.querySelector('.owx0')) { const i = document.createElement('i'); i.className = 'owx0'; i.setAttribute('aria-hidden', 'true'); win.prepend(i); }
     if (skyOfEl(r, sky)) { r.querySelectorAll('.owin,.nfloor').forEach((e) => { e.classList.remove(...SKIES); e.classList.add(`sky-${sky}`); }); const bg = r.querySelector('.th-neon .nbg, .rs-neon .nbg'); if (bg) bg.src = `${DIR}stage-neon-${sky}.webp`; }

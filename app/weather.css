@@ -2,3 +2,4 @@
 .owx a{color:inherit;text-decoration:underline;text-underline-offset:2px}
 .th-neon .nscreen .owx,.rsn .nscreen .owx{position:static;justify-self:end;margin-top:calc(-4px*var(--k))}
 .rscene .owx{pointer-events:none}
+.nfloor>.wclk{position:absolute;z-index:1;width:calc(15px*var(--k));height:calc(15px*var(--k));left:calc(round(down,50%,1px) + (var(--cx) - 1007.5)*var(--k)*1px);top:calc(100% - (675 - var(--cy) + 7.5)*var(--k)*1px);image-rendering:pixelated;pointer-events:none} /* 나무 사무실 벽시계 바늘(weather.js) */
