@@ -50,3 +50,19 @@
 @media (min-width:1920px) and (min-height:1072px){.nfloor .nsign b{font-size:1.0625rem}.nfloor .ntag b{font-size:.9375rem}.nfloor .ntag small{font-size:.8125rem}.nfloor>.wsay{font-size:.9375rem}}
 /* 방 안 화면 */
 .rscene .nfloor{min-width:1200px;height:771px}.rs-wood .rsn .nfloor,.rs-neon .rsn .nfloor{overflow:visible}.rscene.rs-wood{--k:1}.rscene.rs-wood .rsn .nsign,.rscene.rs-wood .rsn .nchip,.rscene.rs-wood .nboard,.rscene.rs-wood .rsn .ntag{display:none}
+/* 세로로 든 태블릿: 아래가 비지 않게 사무실을 조금 키우고, 남는 높이는 나무는 창밖이, 네온은 천장이 채운다 */
+@media (min-width:700px) and (max-width:899px) and (min-height:960px){
+  .th-wood,.th-wood .ofloorw{--k:1.2}.th-wood .owin{height:clamp(128px,calc(100svh - 937px),320px)}.th-wood .ofloorw{height:min(810px,calc(100svh - 255px))}
+  .th-neon{--k:1.1}.th-neon .ofloorw{height:min(1056px,calc(100svh - 127px))}
+}
+@media (min-width:900px) and (max-width:1199px) and (min-height:1100px){
+  .th-wood,.th-wood .ofloorw{--k:1.35}.th-wood{--wh:clamp(150px,calc(100vh - var(--top) - 985px),420px)}.th-wood .obody{height:calc(100vh - var(--top) - var(--wh) - 74px);max-height:911px}
+  .th-neon{--k:1.3}.th-neon .obody{height:calc(100vh - var(--top) - 74px);max-height:1248px}
+}
+@media (min-width:700px) and (max-width:899px) and (min-height:960px),(min-width:900px) and (max-width:1199px) and (min-height:1100px){
+  .th-neon .ofloorw .nfloor{--fl:clamp(0px,50% - 385.5px*var(--k),80px*var(--k))}
+  .th-neon .ofloorw .nfloor>*{top:calc(100% - (771 - var(--y,0))*var(--k)*1px - round(down,var(--fl),1px))}
+  .th-neon .ofloorw .nfloor>.nhit{top:calc(100% - (771 - var(--y) + 108)*var(--k)*1px - round(down,var(--fl),1px))}.th-neon .ofloorw .nfloor>.nsky{top:calc(100% - 617px*var(--k) - round(down,var(--fl),1px))}
+  .th-neon .ofloorw .nfloor::before{content:"";position:absolute;z-index:-1;left:calc(round(down,50%,1px) - 1400px*var(--k));top:calc(100% - 880px*var(--k) - round(down,var(--fl),1px));width:calc(2800px*var(--k));height:calc(960px*var(--k));background:var(--wide) calc(400px*var(--k)) 0/calc(2000px*var(--k)) 100% repeat-x;pointer-events:none}
+  .th-neon .ofloorw .nbg{clip-path:inset(calc(96px*var(--k)) 4px 0)}
+}
