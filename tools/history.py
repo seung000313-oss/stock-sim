@@ -90,17 +90,23 @@ def etfs():  # ETF 일별 시세. 주식 시세를 받은 거래일만 묻는다
     left = sum(1 for f in os.listdir(f'{CACHE}/px') if not os.path.exists(f'{CACHE}/etf/{f}') and json.load(open(f'{CACHE}/px/{f}')))
     log('ETF 새로 받은 날', got, '남은 날', left); return left
 
-def kospi():  # 받은 값은 지킨다: 어느 해를 못 받으면 예전에 받은 그 해 값을 그대로 둔다
+def kospi():  # 받은 값은 지킨다. 한 해를 한 번에 물으면 응답이 끊겨 달마다 나눠 묻는다. 이미 받은 달은 건너뛴다
     try: out = json.load(open(f'{CACHE}/kospi.json'))
     except (OSError, ValueError): out = {}
-    for y in range(START.year, END.year + 1):
-        q = urllib.parse.urlencode({'serviceKey': GOKR, 'resultType': 'json', 'numOfRows': 400, 'pageNo': 1, 'idxNm': '코스피', 'beginBasDt': f'{y}0101', 'endBasDt': f'{y + 1}0101'}, safe='%')
-        it = None
-        for t in range(3):
-            try: it, _ = items(get(f'{INDEX}?{q}')); break
-            except Exception as e: log('지수 오류', y, mask(e)[:200]); time.sleep(10 * (t + 1))
-        if it is None: continue
-        for x in it: out[f"{x['basDt'][:4]}-{x['basDt'][4:6]}-{x['basDt'][6:]}"] = num(x.get('clpr'))
+    have = {d[:7] for d in out}; bad = 0
+    y, m = START.year, START.month
+    while (y, m) <= (END.year, END.month):
+        ym = f'{y}-{m:02d}'; ny, nm = (y + 1, 1) if m == 12 else (y, m + 1)
+        last_month = (y, m) >= (END.year, END.month)
+        if ym not in have or last_month:
+            q = urllib.parse.urlencode({'serviceKey': GOKR, 'resultType': 'json', 'numOfRows': 40, 'pageNo': 1, 'idxNm': '코스피', 'beginBasDt': f'{y}{m:02d}01', 'endBasDt': f'{ny}{nm:02d}01'}, safe='%')
+            try:
+                it, _ = items(json.loads(raw(f'{INDEX}?{q}', tries=2).decode('utf-8', 'replace'))); bad = 0
+                for x in it: out[f"{x['basDt'][:4]}-{x['basDt'][4:6]}-{x['basDt'][6:]}"] = num(x.get('clpr'))
+            except Exception as e:
+                bad += 1; log('지수 오류', ym, mask(e)[:200])
+                if bad >= 4: log('지수 오류가 네 번 이어져 멈춰요'); break
+        y, m = ny, nm
     log('코스피', len(out), '일'); json.dump(out, open(f'{CACHE}/kospi.json', 'w'), separators=(',', ':'))
 
 def financials():
