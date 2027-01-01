@@ -33,9 +33,13 @@ export async function stockPx(code) {
 }
 export const pxNow = (code) => pxs.get(code);
 export const stockNow = (code) => sdat.get(code) ?? null; // 보유 평가에 쓰는 종목 자료(재무·공시·관리종목). 받기 전이면 null
-let SR = null, srTried = false; // 후보 고르는 법 시험 결과(data/score.json). 없으면 예전 점수로 고르고 '참고 목록'으로만 보인다
+let SR = null, LK = null, FW = null, srTried = false; // 후보 고르는 법 시험 결과(data/score.json), 고정한 방법(data/score_lock.json), 새 자료 확인 기록(data/forward.json)
 export const scoreTest = () => SR;
-export function loadScore() { if (srTried) return Promise.resolve(SR); srTried = true; return fetch('data/score.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((j) => { SR = j?.verified ? j : null; if (SR) redraw?.(); return SR; }).catch(() => null); }
+export function loadScore() {
+  if (srTried) return Promise.resolve(SR); srTried = true;
+  const get = (f) => fetch(f, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  return Promise.all([get('data/score.json'), get('data/score_lock.json'), get('data/forward.json')]).then(([a, b, c]) => { SR = a?.verified ? a : null; LK = b; FW = c?.lockedAt && c.lockedAt === b?.lockedAt ? c : null; if (SR || LK) redraw?.(); return SR; });
+}
 let BT = null; // 지금 규칙의 과거 시험 성적(data/backtest.json)
 export const backtest = () => BT;
 export function loadBacktest() { return BT ? Promise.resolve(BT) : fetch('data/backtest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((j) => (BT = j)).catch(() => null); }
@@ -64,29 +68,57 @@ export function advise(LG) {
   const form = `<details class="lform"${P ? '' : ' open'}><summary>내 돈 상황(이 기기에만 저장)</summary><p>이 두 값은 승현 님만 알 수 있어서 직접 넣어요.</p><div class="grid">${fld('apcap', '총 투자금(원)', P?.capital ?? '')}${fld('aploss', '감당할 수 있는 최대 손실(원)', P?.maxLoss ?? '')}</div><button class="btn pri" data-act="apsave">저장하고 제안 받기</button></details>`;
   if (!P) return head + form + vars();
   const rg = A.regime(M), R = rules(P), S = A.screen(base(), R), mine = new Set([...LG.holdings.map((h) => h.code), ...LG.watch.map((w) => w.code), ...L.positions(LG.journal, false).map((p) => p.code)]);
-  loadCodes([...mine]); loadScore(); const iss = A.issues(M, [...mine]), top5 = pick(S, R).slice(0, 5), rec = !!SR?.pass && rg?.mode !== 'bear';
+  loadCodes([...mine]); loadScore(); const iss = A.issues(M, [...mine]), top5 = pick(S, R).slice(0, 5), rec = ok('stock') && rg?.mode !== 'bear';
   return `${head}
   <section class="adv-rules"><h2 class="sh">제안 규칙 ${badge('검증 전', 'warn')}</h2><ul class="afields"><li><small>한 번 손절할 때 손실</small><b>${R.riskPct}% · ${won(P.capital * R.riskPct / 100)}원</b></li><li><small>종목당 비중</small><b>${R.maxWeight}%까지</b></li><li><small>업종당 비중</small><b>${R.sectorKnown ? `${R.maxSector}%까지` : '업종 자료 없어 점검 못 함'}</b></li><li><small>보유 기간</small><b>${R.holdDays}거래일, ${R.review}일마다 점검</b></li></ul><ul class="awhy">${R.why.map((t) => `<li>${esc(t)}</li>`).join('')}</ul><button class="btn" data-act="apuse">이 규칙을 내 규칙에 넣기</button></section>
   ${iss.length ? `<section><h2 class="sh">내 종목 이슈</h2><ul class="aiss">${iss.map((x) => `<li class="t${x.tone}">${badge(x.kind === 'disc' ? '공시' : x.kind === 'earn' ? '실적' : '가격')}<b>${esc(x.name)}</b> ${esc(x.t)} <small>${esc(x.date)}</small></li>`).join('')}</ul></section>` : ''}
   ${stratHtml(rg)}
-  <section><h2 class="sh">${rg?.mode === 'bear' ? '참고 목록(하락장이라 새로 사지 않아요)' : rec ? '이번 주 추천' : '참고 목록'} ${SR?.pass ? badge('과거 시험 통과', '') : badge('무작위보다 낫다는 근거 없음', 'warn')}</h2>${testHtml(rg)}<p class="src"${SR?.chosen && SR.chosen !== 'site' ? ' hidden' : ''}>같은 조건을 통과한 종목이 전체의 ${Math.round(S.crowd * 100)}%예요.${S.crowd > 0.4 ? ' 신호가 흔한 시기라 다른 사람과 자동 매매도 같은 종목을 볼 가능성이 커요.' : ''}</p>
+  <section><h2 class="sh">${rg?.mode === 'bear' ? '참고 목록(하락장이라 새로 사지 않아요)' : rec ? '이번 주 추천' : '참고 목록'} ${stateBadge('stock')}</h2>${testHtml(rg)}<p class="src"${famStock() !== 'site' && SR ? ' hidden' : ''}>같은 조건을 통과한 종목이 전체의 ${Math.round(S.crowd * 100)}%예요.${S.crowd > 0.4 ? ' 신호가 흔한 시기라 다른 사람과 자동 매매도 같은 종목을 볼 가능성이 커요.' : ''}</p>
   ${top5.length ? `<ol class="acands">${top5.map((c) => card(c, rg?.mode === 'bear' ? null : A.plan(c, R, P.capital, heldValue(LG, c.code)), mine.has(c.code), rg)).join('')}</ol>` : '<p>오늘은 기준을 넘은 후보가 없어요. 사지 않는 것도 계획이에요.</p>'}</section>
+  ${etfHtml(LG, mine, rg)}
   ${fills(LG)}${form}${vars()}`;
 }
 const base = () => ({ ...M, stocks: M.stocks.filter((s) => !s.extra) });
-// 후보 목록: 시험에서 고른 방법이 있으면 그 방법(core/score.js)으로, 없거나 '지금 점수'가 뽑혔으면 예전 점수로 고른다
-function pick(S, R) {
-  const fam = SR?.chosen; if (!fam || fam === 'site' || !SC.FAMILIES[fam]) return S.list.filter((c) => c.score >= 55);
-  return SC.rank(base(), fam).map((x) => ({ ...x.f, code: x.code, name: x.name, sector: x.etf ? 'ETF' : x.sector, score: x.score, max: 100, parts: {}, pro: x.why, con: [], miss: x.etf ? ['재무(ETF라 보지 않음)'] : [], notes: [], thin: false }));
+// 후보 목록: 고정한 방법(score_lock.json, 없으면 시험에서 고른 방법)으로 줄 세운다. '지금 점수'가 뽑혔거나 결과가 없으면 예전 점수로 고른다
+function norm() { // 새 결과 파일과 예전 결과 파일을 같은 모양으로 읽는다
+  if (!SR) return null;
+  if (SR.stock) return { st: SR.stock, etf: SR.etf, alt: SR.alt, span: SR.train.span, tspan: SR.testSpan, kospi: SR.kospiTest, site: SR.siteTest, rule: SR.rule, universe: SR.universe, asof: SR.asof };
+  const T = SR.test; return { st: { chosen: SR.chosen, chosenName: SR.chosenName, fam: SR.train.fam, test: T.chosen, gross: T.chosenGross, bearSkip: T.chosenBearSkip, randomTest: T.random, beat: T.beat, passByRule: SR.pass }, etf: null, alt: null, span: SR.train.span, tspan: T.span, kospi: T.kospi, site: T.site, rule: SR.rule, universe: SR.universe, asof: SR.asof };
 }
+const famStock = () => LK?.stock ?? norm()?.st.chosen ?? 'site', famEtf = () => LK?.etf ?? norm()?.etf?.chosen ?? null;
+const ok = (k) => FW?.result?.[k]?.status === 'pass'; // 새 자료로 확인됐을 때만 '추천'. 시험을 다시 돌려도 이 값은 바뀌지 않는다
+const stateBadge = (k) => (ok(k) ? badge('새 자료로 확인됨', '') : FW?.result?.[k]?.status === 'fail' ? badge('새 자료 확인에서 못 넘음', 'warn') : badge('새 자료로 확인 전', 'warn'));
+const asCard = (x) => ({ ...x.f, code: x.code, name: x.name, sector: x.etf ? 'ETF' : x.sector, score: x.score, max: 100, parts: {}, pro: x.why, con: [], miss: x.etf ? ['재무(ETF라 보지 않음)'] : [], notes: [], thin: false });
+function pick(S, R) {
+  const fam = famStock(); if (!SR || fam === 'site' || !SC.FAMILIES[fam]) return S.list.filter((c) => c.score >= 55);
+  return SC.rank(base(), fam, { noEtf: true }).map(asCard);
+}
+const etfPick = () => { const f = famEtf(); return f && SC.FAMILIES[f] ? SC.rank(base(), f, { etfOnly: true }).map(asCard) : []; };
 const pct = (x) => (x == null ? '확인 못 함' : `${x > 0 ? '+' : ''}${(x * 100).toFixed(1)}%`);
+function fwdHtml(k) { // 새 자료 판정 규칙과 지금까지 쌓인 주 수
+  const F = LK?.forward; if (!F) return '';
+  const r = FW?.result?.[k], w = r?.weeks ?? 0;
+  const now = r?.status === 'pass' || r?.status === 'fail' ? `판정: 처음 ${F.weeks}주 ${pct(r.judgedRet)}, 무작위 75% 위치 ${pct(r.p75)}로 ${r.status === 'pass' ? '넘었어요' : '못 넘었어요'}.` : `지금 ${w}주째 쌓는 중이에요(판정은 ${esc(F.judgeAfter)}쯤).`;
+  return `<p>방법을 ${esc(LK.lockedAt)}에 고정했어요. ${esc(F.rule)} ${now}</p>`;
+}
 function testHtml(rg) {
-  const us = '<p class="src">미국 주식은 날마다 시세를 받지 못해(재무만 받아요) 후보에 넣지 않아요. 보유 평가에서만 재무로 살펴요.</p>';
-  if (!SR) return `<div class="atest"><p>새 고르기 시험이 아직 끝나지 않아 예전 점수로 골랐어요. 예전 점수는 지난 시험(2023-03~2026-12)에서 무작위로 고른 30번 가운데 20번보다 못했어요. 그래서 '추천'이 아니라 참고 목록으로만 보여요.</p></div>${us}`;
-  const T = SR.test, tr = SR.train, fams = Object.keys(tr.fam).length, etf = SC.FAMILIES[SR.chosen]?.etf;
-  return `<div class="atest"><p>고르는 법: <b>${esc(SR.chosenName)}</b>. ${esc(tr.span.join('~'))} 자료로 ${fams - 1}가지 방법과 예전 점수를 견줘 가장 나은 것을 골랐고, 그 뒤 ${esc(T.span.join('~'))}에 한 번만 확인했어요(확인 뒤 기준을 바꾸지 않았어요).</p>
-  <ul class="afields"><li><small>확인 기간 수익률(비용 뺀 뒤)</small><b>${pct(T.chosen.ret)}</b></li><li><small>비용 빼기 전</small><b>${pct(T.chosenGross?.ret)}</b></li><li><small>무작위 200번 가운데</small><b>${Math.round(T.beat * 100)}%보다 나음</b></li><li><small>무작위 가운데 값</small><b>${pct(T.random.p50)}</b></li><li><small>코스피</small><b>${pct(T.kospi)}</b></li><li><small>예전 점수</small><b>${pct(T.site?.ret)}</b></li></ul>
-  <p>${SR.pass ? `무작위 75% 위치(${pct(T.random.p75)})보다 높아 시험을 통과했어요.${rg?.mode === 'bear' ? ' 다만 지금은 하락장이라 새로 사지 않는 전략에 따라 참고 목록으로 보여요.' : " 그래서 '추천'으로 보여요."}` : `무작위 75% 위치(${pct(T.random.p75)})보다 높지 않아 '추천' 대신 참고 목록으로 보여요.`}${T.kospi != null && T.chosen.ret < T.kospi ? ` 같은 기간 코스피(${pct(T.kospi)})보다는 크게 낮았어요.` : ''}${T.site?.ret > T.chosen.ret ? ` 예전 점수는 확인 기간에 ${pct(T.site.ret)}로 더 높았지만, 앞 기간 성적으로 미리 고르는 규칙이라 바꾸지 않았어요.` : ''}${T.chosenBearSkip ? ` 하락장에 새로 사지 않았다면 ${pct(T.chosenBearSkip.ret)}였어요.` : ''}${etf ? ' ETF도 함께 골라요(레버리지·인버스·채권·금리·통화 ETF 제외).' : ''}</p><p class="src">${esc(SR.universe)}. ${esc(SR.rule)} 기준일 ${esc(SR.asof)}</p></div>${us}`;
+  const us = '<p class="src">미국 주식은 날마다 시세를 받지 못해(재무만 받아요) 후보에 넣지 않아요. 보유 평가에서만 재무로 살펴요.</p>', X = norm();
+  if (!X) return `<div class="atest"><p>새 고르기 시험 결과를 아직 받지 못해 예전 점수로 골랐어요. 참고 목록으로만 보여요.</p></div>${us}`;
+  const T = X.st, fams = Object.keys(T.fam).length, A2 = X.alt, hist = LK?.history ?? [];
+  const mode = ok('stock') ? (rg?.mode === 'bear' ? ' 새 자료로 확인됐지만 지금은 하락장이라 새로 사지 않는 전략에 따라 참고 목록으로 보여요.' : '') : ' 새 자료로 확인하기 전까지는 시장 상황과 관계없이 참고 목록으로 보여요.';
+  return `<div class="atest"><p>고르는 법: <b>${esc(SC.FAMILIES[famStock()]?.n ?? T.chosenName)}</b>. ${esc(X.span.join('~'))} 자료로 ${fams - 1}가지 방법과 예전 점수를 견줘 가장 나은 것을 골랐어요.</p>
+  <p><b>이 성적은 새 자료로 확인한 것이 아니에요.</b> ${esc(X.tspan.join('~'))} 결과를 처음 본 뒤 계산 오류를 고치고 채권·금리·통화 ETF를 대상에서 빼고 다시 돌렸어요.</p>${hist.length ? `<ul class="awhy">${hist.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+  <ul class="afields"><li><small>다시 돌린 확인 기간(비용 뺀 뒤)</small><b>${pct(T.test.ret)}</b></li><li><small>비용 빼기 전</small><b>${pct(T.gross?.ret)}</b></li><li><small>무작위 200번 가운데</small><b>${Math.round(T.beat * 100)}%보다 나음</b></li><li><small>무작위 75% 위치</small><b>${pct(T.randomTest.p75)}</b></li><li><small>코스피</small><b>${pct(X.kospi)}</b></li><li><small>예전 점수</small><b>${pct(X.site?.ret)}</b></li></ul>
+  ${A2 ? `<p>계산 오류만 고치고 ETF 범위를 처음 그대로 뒀다면 앞 기간 1등은 '${esc(A2.chosenName)}'이고, 확인 기간 비용 빼기 전 ${pct(A2.gross.ret)}, 무작위 200번 가운데 ${Math.round(A2.beat * 100)}%보다 나아 ${A2.passByRule ? '기준(75% 위치)을 넘어요' : '기준(75% 위치)을 못 넘어요'}.</p>` : ''}
+  <p>같은 기간 코스피(${pct(X.kospi)})보다는 크게 낮았어요.${T.bearSkip ? ` 하락장에 새로 사지 않았다면 ${pct(T.bearSkip.ret)}였어요.` : ''}${mode}</p>${fwdHtml('stock')}<p class="src">${esc(X.universe ?? '')}. ${esc(X.rule ?? '')} 기준일 ${esc(X.asof ?? '')}</p></div>${us}`;
+}
+function etfHtml(LG, mine, rg) {
+  const X = norm(), E = X?.etf; if (!E) return '';
+  const list = etfPick().slice(0, 5);
+  return `<section><h2 class="sh">ETF 참고 목록 ${stateBadge('etf')}</h2><div class="atest"><p>고르는 법: <b>${esc(SC.FAMILIES[famEtf()]?.n ?? E.chosenName)}</b>(재무 없이 시세만 봐요). ETF끼리만 ${Object.keys(E.fam).length}가지 방법을 ${esc(X.span.join('~'))} 자료로 견줘 골랐고, 주마다 ${E.n}곳을 같은 금액으로 든다고 보고 ${esc(X.tspan.join('~'))}에서 확인했어요.</p>
+  <ul class="afields"><li><small>확인 기간(비용 뺀 뒤)</small><b>${pct(E.test.ret)}</b></li><li><small>비용 빼기 전</small><b>${pct(E.gross.ret)}</b></li><li><small>무작위 200번 가운데</small><b>${Math.round(E.beat * 100)}%보다 나음</b></li><li><small>무작위 75% 위치</small><b>${pct(E.randomTest.p75)}</b></li></ul>
+  <p>이 ETF 시험은 주식 시험 결과를 본 뒤 만든 것이라, 기준을 넘었더라도 새 자료로 확인하기 전에는 추천이라고 부르지 않아요.</p>${fwdHtml('etf')}</div>
+  ${list.length ? `<ol class="acands">${list.map((c) => card(c, null, mine.has(c.code), rg)).join('')}</ol>` : '<p>ETF 시세가 아직 61거래일 쌓이지 않아 목록을 만들지 못했어요. 날마다 쌓는 중이에요.</p>'}</section>`;
 }
 // 시장 상황에 맞춘 규칙: 횡보장은 종목당 비중을 절반으로, 손절을 좁게, 보유를 짧게. 하락장은 새로 사지 않는다(매매 계획을 내지 않음)
 function rules(P) {
@@ -119,7 +151,7 @@ function vars() {
 
 export function adviseActs({ get, set, back, today }) {
   redraw = () => { if (document.querySelector('.adv-head')) back(); };
-  const cand = (code) => { const LG = get(), R = rules(LG.profile), c = pick(A.screen(base(), R), R).find((x) => x.code === code); return { c, p: c && A.plan(c, R, LG.profile.capital, heldValue(LG, code)) }; };
+  const cand = (code) => { const LG = get(), R = rules(LG.profile), c = pick(A.screen(base(), R), R).find((x) => x.code === code) ?? etfPick().find((x) => x.code === code); return { c, p: c && A.plan(c, R, LG.profile.capital, heldValue(LG, code)) }; };
   return {
     apsave() { const capital = num('apcap'), maxLoss = num('aploss'); if (!(capital > 0) || !(maxLoss > 0)) return back('두 값을 숫자로 넣어 주세요.'); if (maxLoss > capital) return back('감당할 손실은 총 투자금보다 작게 넣어 주세요.'); set({ ...get(), profile: { capital, maxLoss }, cash: get().cash ?? capital }); back('저장했어요. 제안을 다시 계산했어요.'); },
     apuse() { const LG = get(), R = A.suggestRules(LG.profile, M); set({ ...LG, rules: { ...LG.rules, riskPct: R.riskPct, maxWeight: R.maxWeight, maxSector: R.maxSector, stopPct: 8 } }); back('제안 규칙을 내 규칙에 넣었어요. 내 규칙 탭에서 고칠 수 있어요.'); },

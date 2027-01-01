@@ -60,6 +60,12 @@ jobs:
         timeout-minutes: 20
         continue-on-error: true
         run: python3 -I -u tools/sec.py _site
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 새 자료 확인 기록(고정한 후보 고르는 법을 앞으로 쌓이는 시세로 판정)
+        continue-on-error: true
+        run: node tools/forward.mjs _site .cache
       - name: 누적본 저장(실패해도 받은 만큼은 남긴다)
         if: always()
         uses: actions/cache/save@v4

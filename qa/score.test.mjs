@@ -27,3 +27,9 @@ test('레버리지·인버스 ETF는 빼고, 재무를 쓰는 방법에는 ETF�
 test('상승률 순서와 근거 문장', () => {
   const r = rank(M, 'mom'); assert.equal(r[0].code, 'T1'); assert.match(r[0].why[0], /60일 상승률/);
 });
+
+test('ETF 참고 목록은 ETF만, 처음 범위(keepCash)는 채권·금리 ETF도 남긴다', () => {
+  const e = rank(M, 'mom', { etfOnly: true }); assert.ok(e.length > 0 && e.every((x) => x.etf));
+  assert.ok(rank(M, 'lowvol', { keepCash: true }).some((x) => ['E3', 'E4'].includes(x.code)));
+  assert.ok(!rank(M, 'qmom', { noEtf: true }).some((x) => x.etf));
+});

@@ -1,8 +1,9 @@
 // 후보 점수 다시 만들기(2027-01-01). 여러 '고르는 법'을 같은 틀로 만들고, tools/score.mjs가 과거 자료로 앞 기간에서 하나를 고른 뒤
-// 뒤 기간에 한 번만 확인한다. 사이트는 그 결과(data/score.json)가 고른 방법으로 목록을 만들고, 무작위보다 낫지 않으면 '참고 목록'으로만 보인다.
+// 뒤 기간에서 확인한다. 고른 방법은 data/score_lock.json에 고정하고, 새로 쌓이는 시세로 확인하기 전까지 사이트는 '참고 목록'으로만 보인다.
 // 창은 60거래일까지만 쓴다(사이트가 받는 시세가 65거래일이라서). ETF는 재무가 없어 재무를 쓰지 않는 방법에서만 고른다.
 import { features } from './advisor.js';
 
+export const ETF_FAMS = ['mom', 'trend', 'lowvol', 'rev']; // 재무 없이 쓸 수 있는 방법(ETF 참고 목록용)
 export const FAMILIES = {
   mom: { n: '60일 상승률 높은 순', f: ['r60'], etf: true },
   trend: { n: '흐름(60일 평균 위) 가운데 변동 작은 순', f: ['r60', '-vol20'], need: (x) => x.last > x.ma60 && x.ma20 > x.ma60, etf: true },
@@ -14,9 +15,9 @@ export const FAMILIES = {
 const WORDS = { r60: '60일 상승률', vol20: '하루 변동', r20: '20일 등락', pbr: 'PBR', roe: 'ROE' };
 export function isEtf(s) { return s.market === 'ETF'; }
 export const CASHLIKE = /채권|국채|국고채|통안채|단기채|회사채|크레딧|전단채|금리|머니마켓|MMF|CD|KOFR|SOFR|달러|엔화|유로|위안|TDF|TRF/i; // 채권·금리·통화·자산배분 ETF
-export function eligible(s, f) { // 사고팔기 어려운 것, 구조가 다른 것은 뺀다
+export function eligible(s, f, opts = {}) { // 사고팔기 어려운 것, 구조가 다른 것은 뺀다. opts.keepCash: 채권·금리·통화 ETF도 남김(처음 시험과 같은 범위)
   if (f.short || f.halt || f.warn || !(f.val20 >= 1e9)) return false;
-  if (isEtf(s)) return !/인버스|레버리지|2X|곱버스|3X/i.test(s.name) && !CASHLIKE.test(s.name); // 구조가 다른 ETF와 현금·채권 같은 ETF는 뺀다
+  if (isEtf(s)) return !/인버스|레버리지|2X|곱버스|3X/i.test(s.name) && (opts.keepCash || !CASHLIKE.test(s.name)); // 구조가 다른 ETF와 현금·채권 같은 ETF는 뺀다
   return !/스팩|기업인수목적/.test(s.name) && !/\d?우[A-C]?$/.test(s.name);
 }
 // market: { asof, stocks: [{ code, name, market, px, ...재무 }] }. 돌려주는 값: 점수(0~100) 높은 순 목록
@@ -24,8 +25,8 @@ export function rank(market, fam, opts = {}) {
   const F = FAMILIES[fam]; if (!F) return [];
   const rows = [];
   for (const s of market.stocks ?? []) {
-    if (isEtf(s) && !F.etf) continue; if (isEtf(s) && opts.noEtf) continue;
-    const f = opts.feat?.get(s.code) ?? features(s, market.asof); if (!eligible(s, f)) continue;
+    if (isEtf(s) && !F.etf) continue; if (isEtf(s) && opts.noEtf) continue; if (!isEtf(s) && opts.etfOnly) continue;
+    const f = opts.feat?.get(s.code) ?? features(s, market.asof); if (!eligible(s, f, opts)) continue;
     if (F.need && !F.need(f)) continue;
     const v = F.f.map((k) => { const neg = k[0] === '-', key = neg ? k.slice(1) : k, x = f[key]; return x == null || !Number.isFinite(x) ? null : neg ? -x : x; });
     if (v.some((x) => x === null)) continue; rows.push({ s, f, v });
