@@ -178,3 +178,76 @@ export function exits({ avg, qty = 0, px = null, last = null, stopPct = 8, capit
   }
   return out;
 }
+
+// 7. 보유 종목 평가. 한 종목(두 계좌에 있으면 계좌마다)을 보유 유지·추가 매수·일부 매도·정리·판단 보류 가운데 하나로 묶고,
+// 고른 이유, 반대 근거, 빠진 자료를 함께 낸다. 과거 자료로 검증하기 전이라 verified: false. 사고팔지는 승현이 정한다.
+// kind: 'kr'(국내 주식) | 'etf'(국내 ETF) | 'us'(미국 주식, SEC 재무) | 'usetf'(미국 ETF) | 'other'(어느 목록에도 없음)
+export const ACTS = { hold: '보유 유지', add: '추가 매수 검토', trim: '일부 매도 검토', exit: '정리 검토', wait: '판단 보류' };
+export const US_KO = { 애플: 'AAPL', 마이크로소프트: 'MSFT', 엔비디아: 'NVDA', 아마존닷컴: 'AMZN', 아마존: 'AMZN', '알파벳 A': 'GOOGL', '알파벳 C': 'GOOG', 알파벳: 'GOOGL', '메타 플랫폼스': 'META', 메타: 'META', 테슬라: 'TSLA', 브로드컴: 'AVGO', '버크셔 해서웨이 B': 'BRK-B', '일라이 릴리': 'LLY', 'JP모건 체이스': 'JPM', 비자: 'V', 월마트: 'WMT', '엑슨 모빌': 'XOM', 유나이티드헬스: 'UNH', 마스터카드: 'MA', 존슨앤드존슨: 'JNJ', '프록터 앤드 갬블': 'PG', 홈디포: 'HD', 코스트코: 'COST', 넷플릭스: 'NFLX', 오라클: 'ORCL', AMD: 'AMD', 어도비: 'ADBE', 세일즈포스: 'CRM', 코카콜라: 'KO', 펩시코: 'PEP', 인텔: 'INTC', 퀄컴: 'QCOM', '마이크론 테크놀로지': 'MU', 팔란티어: 'PLTR', '월트 디즈니': 'DIS', 디즈니: 'DIS', 나이키: 'NKE', 스타벅스: 'SBUX', 맥도날드: 'MCD', 보잉: 'BA', '뱅크 오브 아메리카': 'BAC', 시스코: 'CSCO', IBM: 'IBM', '텍사스 인스트루먼트': 'TXN', 아이온큐: 'IONQ', 코인베이스: 'COIN', 우버: 'UBER' };
+export const US_ETF = ['SPY', 'QQQ', 'VOO', 'IVV', 'VTI', 'SCHD', 'TQQQ', 'SQQQ', 'SOXL', 'SOXX', 'SMH', 'JEPI', 'JEPQ', 'DIA', 'IWM', 'TLT', 'GLD', 'VIXY', 'QLD', 'SPLG', 'QQQM', 'VT', 'VEA', 'VWO', 'ARKK', 'XLK', 'XLF', 'XLE', 'BND', 'AGG'];
+const NORM = (s) => String(s ?? '').replace(/\s|\(.*?\)|주식회사|\.|,|INC|CORP|CO$/gi, '').toUpperCase();
+export function usMatch(h, list) { // 보유 종목을 SEC 회사 목록과 잇는다. 티커를 코드로 넣었거나, 흔한 한국어 이름이면 찾는다
+  const t = [h.code, h.name].map((x) => String(x ?? '').trim().toUpperCase()).find((x) => /^[A-Z]{1,5}(-[A-Z])?$/.test(x)) ?? US_KO[String(h.name ?? '').trim()] ?? US_KO[String(h.name ?? '').replace(/\s/g, '')] ?? null;
+  if (t && US_ETF.includes(t)) return { ticker: t, etf: true };
+  const hit = (list ?? []).find((x) => x.t === t) ?? (list ?? []).find((x) => NORM(x.n) && NORM(x.n) === NORM(h.name));
+  return hit ? { ticker: hit.t, fin: hit } : t ? { ticker: t, fin: null } : null;
+}
+export function review(h, c) {
+  const { price = null, asof = null, px = null, stock = null, fin = null, kind = 'kr', weight = 0, rules = {}, capital = 0, regime: rg = null, sector = null } = c;
+  const maxW = rules.maxWeight ?? 20, pos = [], neg = [], miss = [], exitWhy = [], trimWhy = [], out = { code: h.code, name: h.name, lot: h.lot ?? null, kind, asof, verified: false };
+  if (!(price > 0)) return { ...out, act: 'wait', label: ACTS.wait, why: ['시세가 없어 평가를 미뤄요. 시세를 넣거나 캡처를 다시 읽으면 평가해요.'], against: [], missing: ['시세'] };
+  const e = exits({ avg: h.avg, qty: h.qty, px, last: price, stopPct: rules.stopPct ?? 8, capital }); out.stop = e?.stop ?? null; out.target = e?.target ?? null; out.pl = price / h.avg - 1;
+  if (e?.state === 'below') exitWhy.push(`지금 가격 ${won(price)}원이 손절가 ${won(e.stop)}원 아래예요(평균 단가 대비 ${((price / h.avg - 1) * 100).toFixed(1)}%)`);
+  if (e?.state === 'above') trimWhy.push(`지금 가격이 목표가 ${won(e.target)}원을 넘었어요. 절반을 팔거나 손절가를 평균 단가 위로 올리는 때예요`);
+  if (weight * 100 > maxW + 0.05) trimWhy.push(`이 종목 비중이 ${(weight * 100).toFixed(1)}%로 내 규칙 상한 ${maxW}%를 넘었어요`);
+  let f = null;
+  if (px && px.length >= 61) f = features({ ...(stock ?? {}), code: h.code, name: h.name, px }, asof ?? px.at(-1)[0]);
+  if (f && !f.short) {
+    if (f.last > f.ma60 && f.ma20 > f.ma60) pos.push('가격이 60일 평균 위이고 20일 평균도 60일 평균 위예요(오르는 흐름)');
+    else if (f.last < f.ma60 && f.ma20 < f.ma60) neg.push('가격이 60일 평균 아래이고 20일 평균도 60일 평균 아래예요(내리는 흐름)');
+    if (f.vol20 > 0.035) neg.push(`하루 변동이 커요(표준편차 ${(f.vol20 * 100).toFixed(1)}%)`);
+    if (f.halt) exitWhy.push('마지막 거래일 거래량이 0이라 거래정지일 수 있어요');
+  } else miss.push(kind === 'us' || kind === 'usetf' ? '일별 시세(미국 종목은 사이트에 일별 시세가 없어 흐름을 못 봐요)' : '최근 61거래일 시세(흐름 판단)');
+  if (kind === 'kr') {
+    if (stock?.warn) exitWhy.push('관리종목 지정 공시가 있어요');
+    const bad = (stock?.disc ?? []).filter((d) => d.tone < 0 && days(d.date, asof ?? d.date) <= 20);
+    if (bad.length) trimWhy.push(`최근 부정 공시: ${bad[0].title}(${bad[0].date})`);
+    if (f && !f.short) {
+      if (f.loss === true) neg.push('최근 연간 적자예요'); else if (f.roe != null && f.roe >= 8) pos.push(`ROE ${f.roe}%`); else if (f.roe == null) miss.push('ROE');
+      const fin_ = /금융|보험|지주/.test(sector ?? f.sector ?? '');
+      if (f.debt != null && !fin_ && f.debt > 200) neg.push(`부채비율 ${f.debt}%`); else if (f.debt == null) miss.push('부채비율');
+      if (f.per == null) miss.push('PER');
+    } else if (!stock) miss.push('재무(종목 자료 파일 없음)');
+  } else if (kind === 'us') {
+    if (fin) {
+      if (fin.ni != null && fin.ni < 0) neg.push(`최근 연간 순손실(${fin.fy ?? '회계연도 확인 필요'} 기준)`);
+      else if (fin.ni > 0 && fin.equity > 0 && fin.ni / fin.equity >= 0.12) pos.push(`ROE 약 ${Math.round(fin.ni / fin.equity * 100)}%(SEC ${fin.fy ?? ''} 연간 보고서)`);
+      if (fin.liab != null && fin.equity > 0 && fin.liab / fin.equity > 3) neg.push(`부채가 자본의 ${(fin.liab / fin.equity).toFixed(1)}배`);
+      if (fin.equity != null && fin.equity <= 0) neg.push('자본이 0 이하예요');
+    } else miss.push('SEC 재무(미국 큰 회사 145곳 목록에 없거나 티커를 못 찾음)');
+  } else if (kind === 'etf' || kind === 'usetf') miss.push('ETF는 재무 대신 가격 흐름만 봐요');
+  else miss.push('종목 종류(국내·미국 목록에 없음)');
+  const thin = !(f && !f.short) && !pos.length && !neg.length;
+  if (rg?.mode === 'bear') neg.push(`지금은 하락장으로 봐서 새로 사지 않는 전략이에요(${rg.basis})`);
+  let act;
+  if (exitWhy.length) act = 'exit'; else if (trimWhy.length) act = 'trim'; else if (thin) act = 'wait';
+  else { const s = pos.length - neg.length; act = s >= 2 && rg?.mode !== 'bear' && weight * 100 < maxW * (rg?.mode === 'side' ? 0.5 : 0.75) ? 'add' : s <= -2 ? 'trim' : 'hold'; }
+  const why = act === 'exit' ? exitWhy : act === 'trim' ? (trimWhy.length ? trimWhy : neg) : act === 'wait' ? ['흐름과 재무를 볼 자료가 모자라 평가를 미뤄요'] : act === 'add' ? pos : (pos.length ? pos : ['뚜렷하게 사거나 팔 신호가 없어요']);
+  const against = act === 'exit' || act === 'trim' ? pos : [...neg, ...(act === 'add' ? [`사면 이 종목 비중이 늘어요(지금 ${(weight * 100).toFixed(1)}%, 상한 ${maxW}%)`] : [])];
+  return { ...out, act, label: ACTS[act], why, against, missing: [...new Set(miss)] };
+}
+
+// 8. 시장 상황. 코스피 종가와 20일·60일 평균으로 나눈다. 과거 시험(2023-03~2026-12)에서 손실은 거의 다
+// 코스피가 60일 평균 아래일 때 산 매매에서 나왔다(83건 -227만 원, 그 밖 142건 +5만 원). 그래서 그 선을 하락장의 기준으로 쓴다.
+export const MODES = { bull: '상승장', side: '횡보장', bear: '하락장' };
+export const STRAT = { // 상황별 전략. 하락장 쉬기만 과거 시험에서 나아졌고(-20.3% → +9.4%), 나머지 숫자는 검증 전이다
+  bull: { buy: true, cash: 20, weightMul: 1, atrMult: 2, holdDays: 60, tested: false, t: ['새로 사요. 점수와 매매 계획대로 종목당 비중 상한까지', '현금은 20% 이상 남겨요', '손절은 14일 평균 진폭의 2배, 보유는 최대 60거래일'] },
+  side: { buy: true, cash: 40, weightMul: 0.5, atrMult: 1.5, holdDays: 20, tested: false, t: ['새로 살 때 종목당 비중을 상한의 절반으로 줄여요', '현금은 40% 이상 남겨요', '손절은 진폭의 1.5배로 좁히고, 보유는 20거래일 안에 다시 봐요'] },
+  bear: { buy: false, cash: 60, weightMul: 0, atrMult: 1.5, holdDays: 20, tested: true, t: ['새로 사지 않아요. 후보는 참고로만 봐요', '현금을 60% 이상으로 늘려요(손절가 아래 종목부터 정리)', '가진 종목은 손절가를 지키고, 목표가에 닿으면 절반을 팔아요'] },
+};
+export function regime(market) {
+  const k = market?.index?.list?.find((x) => x.n === '코스피'); if (!k?.last || !k.ma60 || !k.ma20) return null;
+  const c = k.last[1], mode = c < k.ma60 ? 'bear' : k.ma20 > k.ma60 ? 'bull' : 'side', f = (v) => v.toLocaleString('ko-KR', { maximumFractionDigits: 0 });
+  const basis = mode === 'bear' ? `코스피 종가(${f(c)})가 60일 평균(${f(k.ma60)})보다 낮아요` : mode === 'bull' ? `코스피 종가(${f(c)})가 60일 평균(${f(k.ma60)})보다 높고, 20일 평균(${f(k.ma20)})도 60일 평균보다 높아요` : `코스피 종가(${f(c)})는 60일 평균(${f(k.ma60)})보다 높지만 20일 평균(${f(k.ma20)})이 60일 평균보다 낮아 방향이 엇갈려요`;
+  return { mode, label: MODES[mode], basis, date: k.last[0], strat: STRAT[mode] };
+}

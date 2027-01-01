@@ -2,8 +2,8 @@
 // 계산은 core/ledger.js가 하고, 이 파일은 그리기와 입력만 맡는다. 장부는 이 기기의 브라우저에만 저장한다.
 import { $, esc, icon, top, toast } from './ui.js';
 import * as L from '../core/ledger.js';
-import { advise, adviseActs, loadMarket, loadNames, names, stockPx, pxNow, market, extra, loadExtra } from './advise.js';
-import { exits } from '../core/advisor.js';
+import { advise, adviseActs, loadMarket, loadNames, names, stockPx, pxNow, stockNow, market, extra, loadExtra, backtest, loadBacktest } from './advise.js';
+import { exits, review as judge, usMatch, regime } from '../core/advisor.js';
 
 const KEY = 'stock-sim:ledger';
 let LG = load();
@@ -49,13 +49,39 @@ async function warm(render) {
   const prices = { ...LG.prices };
   for (const c of new Set([...hs.map((h) => h.code), ...LG.watch.map((w) => w.code)])) { const x = byCode(c); if (x && x[4] > 0 && (!prices[c] || prices[c].auto || prices[c].d < x[5])) { if (prices[c]?.p !== x[4] || prices[c]?.d !== x[5]) ch = true; prices[c] = { p: x[4], d: x[5], auto: 1 }; } }
   if (ch) { LG = { ...LG, holdings: hs, prices }; save(); }
-  await Promise.all(hs.map((h) => stockPx(h.code))); warmed = true; if (document.querySelector('.lret,.ltab')) render();
+  await Promise.all([...new Set([...hs.map((h) => h.code), ...LG.watch.map((w) => w.code)])].map((c) => stockPx(c))); warmed = true; if (document.querySelector('.lret,.ltab,.discw')) render();
+}
+// 보유 종목 평가 카드. 같은 종목이 여러 계좌에 있으면(캡처로 읽은 lots) 계좌마다 따로 평가한다. 장부에 저장하지 않고 볼 때마다 계산한다
+function kindOf(r) {
+  const x = byCode(r.code); if (x) return { kind: x[2] === 'ETF' ? 'etf' : 'kr' };
+  const u = usMatch(r, extra()?.us?.list); if (u) return { kind: u.etf ? 'usetf' : 'us', fin: u.fin ?? null, ticker: u.ticker };
+  return { kind: 'other' };
+}
+const KIND = { kr: '국내 주식', etf: '국내 ETF', us: '미국 주식', usetf: '미국 ETF', other: '종류 확인 필요' };
+const TONE = { hold: 'ok', add: 'info', trim: 'warn', exit: 'bad', wait: 'mute' };
+function reviewHtml(V) {
+  if (!V.rows.length) return '';
+  const M = market(), rg = regime(M), cap = LG.profile?.capital ?? 0, cards = [];
+  for (const r of V.rows) {
+    const k = kindOf(r), lots = r.lots?.length > 1 ? r.lots.map((l, i) => ({ ...r, qty: l.qty, avg: l.avg, lot: `계좌 ${i + 1}` })) : [r];
+    for (const h of lots) {
+      const w = V.total ? (r.price ?? h.avg) * h.qty / V.total : 0;
+      cards.push(judge(h, { price: r.price, asof: r.asof, px: pxNow(r.code), stock: stockNow(r.code), fin: k.fin, kind: k.kind, weight: w, rules: LG.rules, capital: cap, regime: rg, sector: r.sector }));
+    }
+  }
+  const B = backtest(), bt = B?.result ? `지금 규칙의 과거 시험(${B.from}~${B.to}, 가상 1,000만 원): ${pct(B.result.ret)}, 같은 기간 코스피 ${pct(B.result.kospi)}.` : '';
+  const li = (t) => `<li>${esc(t)}</li>`;
+  return `<section class="lform rvw"><h2 class="sh">보유 종목 평가 <span class="tag warn">검증 전</span></h2>${rg ? `<p class="src">지금 시장: <b>${esc(rg.label)}</b> · ${esc(rg.basis)}</p>` : ''}<ul class="rvcards">${cards.map((c) => `<li class="rvc t-${TONE[c.act]}"><header><b>${esc(c.name)}</b>${c.lot ? `<small>${esc(c.lot)}</small>` : ''}<span class="tag ${TONE[c.act]}">${esc(c.label)}</span></header>
+  <p class="rvline">${esc(KIND[c.kind])}${c.pl != null ? ` · 평균 단가 대비 ${pct(c.pl)}` : ''}${c.stop ? ` · 손절 ${won(c.stop)} · 목표 ${won(c.target)}` : ''}${c.asof ? ` · ${esc(c.asof)} 시세` : ''}</p>
+  <ul class="rvwhy">${c.why.map(li).join('')}</ul>${c.against.length ? `<p class="rvh">반대 근거</p><ul class="rvcon">${c.against.map(li).join('')}</ul>` : ''}${c.missing.length ? `<p class="src">빠진 자료: ${c.missing.map(esc).join(', ')}</p>` : ''}</li>`).join('')}</ul>
+  ${src(`평가는 손절가·목표가·비중·흐름(60일·20일 평균)·재무·공시·시장 상황을 묶은 규칙이에요. 판단을 돕는 정보이고, 사고팔지는 승현 님이 정해요. ${bt} 평가 규칙 자체는 과거 자료로 검증하지 않았어요.`)}</section>`;
 }
 const exitOf = (r) => exits({ avg: r.avg, qty: r.qty, px: pxNow(r.code), last: r.price, stopPct: LG.rules.stopPct, capital: LG.profile?.capital ?? 0 });
 function hold() {
   const V = L.view(LG), f = L.flags(LG, V), dates = [...new Set(V.rows.map((r) => r.asof).filter(Boolean))].sort();
   return `<section class="lsum"><div><small>평가 합계</small><b>${won(V.total)}원</b></div><div><small>현금</small><b>${won(V.cash)}원</b></div><div><small>종목</small><b>${V.rows.length}</b></div></section>
   ${flagList(f)}
+  ${reviewHtml(V)}
   ${V.rows.length ? `<div class="scroll"><table class="ltab"><thead><tr><th class="name">종목</th><th>수량</th><th>평균 단가</th><th>시세</th><th>손익</th><th>손절·목표</th><th>비중</th><th></th></tr></thead><tbody>${V.rows.map((r) => `<tr><td class="name"><b>${esc(r.name)}</b><small>${esc(r.code)}${r.sector ? ` · ${esc(r.sector)}` : ''}</small></td><td>${qtyFmt(r.qty)}${r.lots ? `<small>${r.lots.length}개 계좌</small>` : ''}</td><td>${won(r.avg)}</td><td>${r.price ? `${won(r.price)}<small>${esc(r.asof)}${LG.prices[r.code]?.auto ? ' 종가' : LG.prices[r.code]?.cap ? ' 캡처' : ' 직접'}</small>` : '<small>시세 없음</small>'}</td><td class="${r.pl > 0 ? 'up' : r.pl < 0 ? 'dn' : ''}">${pct(r.pl)}</td><td>${(() => { const e = exitOf(r); return r.stop || r.target ? `${won(r.stop)}<small>${won(r.target)}</small>` : e ? `${won(e.stop)}<small>${won(e.target)} · 제안</small>${e.state === 'below' ? '<small class="dn">손절가 아래</small>' : e.state === 'above' ? '<small class="up">목표 넘음</small>' : ''}` : '-'; })()}</td><td>${(r.weight * 100).toFixed(1)}%</td><td><button class="btn sm" data-go="check:${esc(r.code)}">점검</button><button class="btn sm danger" data-act="ldel" data-code="${esc(r.code)}" aria-label="${esc(r.name)} 지우기">${icon('close')}</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="empty">아직 보유 종목이 없어요. 아래에서 직접 넣거나 CSV를 불러오세요.</p>'}
   ${dates.length ? src(`시세 기준일 ${dates[0]}${dates.length > 1 ? ` ~ ${dates.at(-1)}` : ''}. '종가'는 자동으로 불러온 전 거래일 종가, '캡처'는 캡처 때 평가금액으로 계산한 값(국내 종목 목록에 없는 해외 주식·ETF), '직접'은 직접 넣은 값이에요. 해외 주식의 원화 평균 단가에는 환율이 섞여 있어요.`) : ''}
   ${src('시세는 전 거래일 종가를 자동으로 불러와요. 실시간 가격이 아니에요. ' + CREDIT)}${below()}
@@ -143,6 +169,17 @@ function usHtml() {
   return `<details class="lform"><summary>미국 큰 회사 재무(${rows.length}곳, SEC)</summary><div class="scroll"><table class="ltab"><thead><tr><th class="name">회사</th><th>매출</th><th>순이익</th><th>부채/자본</th><th>회계연도</th></tr></thead><tbody>${rows.map((x) => `<tr><td class="name"><b>${esc(x.t)}</b><small>${esc(x.n)}</small></td><td>${usd(x.rev)}</td><td>${usd(x.ni)}</td><td>${x.liab != null && x.equity > 0 ? `${Math.round(x.liab / x.equity * 100)}%` : '-'}</td><td>${esc(x.fy ?? '-')}</td></tr>`).join('')}</tbody></table></div>${src(`${U.asof} 받음 · 출처: ${U.src} · 최근 연간 보고서(10-K, 외국 기업은 20-F) 숫자예요.`)}</details>`;
 }
 
+function discHtml() { // 최근 30일 공시(오픈DART). 종목별 자료 파일을 받은 뒤에 보인다
+  const mine = new Map([...LG.holdings, ...LG.watch].filter((h) => h.code).map((h) => [h.code, h.name]));
+  if (!mine.size) return '<p>보유·관심 종목을 넣으면 최근 30일 공시를 여기서 모아 봐요.</p>';
+  if (!warmed) return '<p class="src discw">공시를 불러오는 중이에요.</p>';
+  const lim = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10), rows = [];
+  for (const [c, n] of mine) for (const d of stockNow(c)?.disc ?? []) if (d.date >= lim) rows.push({ n, ...d });
+  rows.sort((a, b) => (a.date < b.date ? 1 : -1));
+  const none = [...mine.keys()].filter((c) => !stockNow(c)).length;
+  return `${rows.length ? `<ul class="aiss">${rows.slice(0, 20).map((d) => `<li class="t${d.tone}"><b>${esc(d.n)}</b> ${d.url ? `<a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.title)}</a>` : esc(d.title)} <small>${esc(d.date)}</small></li>`).join('')}</ul>` : '<p>최근 30일 안에 눈여겨볼 공시가 없어요.</p>'}${src(`출처: 금융감독원 오픈DART. 유상증자·전환사채·최대주주 변경 같은 공시와 자사주·실적 공시만 골라요.${none ? ` ${none}종목은 국내 종목 자료가 없어 공시를 못 봐요(해외 주식 등).` : ''}`)}`;
+}
+
 // 오늘 게시판
 export function today_(D, S) {
   top('<h1>오늘 게시판</h1>'); const real = L.flags(LG, L.view(LG)), pap = L.flags(LG, L.view(LG, 'paper')), todo = L.unreviewed(LG), rep = L.repeats(LG), name = (c) => D.zones.flatMap((z) => z.concepts).find((x) => x.id === c)?.name ?? c;
@@ -153,13 +190,13 @@ export function today_(D, S) {
   <section class="lform"><h2 class="sh">시장 분위기</h2>${moodHtml()}</section>
   <section class="lform"><h2 class="sh">내 종목 배당·증자 일정</h2>${rightsHtml()}</section>
   ${usHtml()}
-  <section class="lform"><h2 class="sh">관심 종목 새 공시</h2><p>공시 자동 확인은 저장소에 DART 인증키를 넣은 뒤 켜져요. 지금은 관심 종목 ${LG.watch.length}개의 조건만 보여요.</p>${LG.watch.filter((w) => w.cond).map((w) => `<p class="lcond">${esc(w.name)}: ${esc(w.cond)}</p>`).join('')}</section>`;
+  <section class="lform"><h2 class="sh">보유·관심 종목 새 공시</h2>${discHtml()}</section>`;
 }
 
 // 단추와 입력. main.js의 ACT에 합쳐진다
 export function acts({ render, go }) {
   const back = (msg) => { save(); render(); if (msg) toast(msg); };
-  loadMarket().then((ok) => { if (ok && document.querySelector('.adv-wait,.mkt-wait')) render(); }); loadExtra().then(() => { if (document.querySelector('.mkt-wait')) render(); }); warm(render);
+  loadMarket().then((ok) => { if (ok && document.querySelector('.adv-wait,.mkt-wait')) render(); }); loadExtra().then(() => { if (document.querySelector('.mkt-wait,.rvw')) render(); }); loadBacktest().then(() => { if (document.querySelector('.rvw')) render(); }); warm(render);
   const find = (k) => LG.holdings.find((h) => h.code === k || h.name === k) ?? (byName(k) || byCode(k) ? { code: (byName(k) || byCode(k))[0], name: (byName(k) || byCode(k))[1] } : null) ?? LG.watch.find((h) => h.code === k || h.name === k) ?? L.positions(LG.journal, true).find((h) => h.code === k || h.name === k);
   return {
     ...adviseActs({ get: () => LG, set: (x) => { LG = x; }, back, today }),

@@ -361,13 +361,14 @@ def etf_list():
     return []
 IDX_NAMES = ('코스피', '코스닥', '코스피 200')  # 2024-12-06 일부 지수 이름이 바뀜(활용가이드). 응답 이름이 다르면 기록을 보고 고친다
 def index_list():
-    begin = (dt.date.fromisoformat(store['days'][-1]) - dt.timedelta(days=45)).strftime('%Y%m%d'); out = []
+    begin = (dt.date.fromisoformat(store['days'][-1]) - dt.timedelta(days=110)).strftime('%Y%m%d'); out = []  # 60거래일 평균(시장 상황 판단)을 내려고 110일을 받는다
     for n in IDX_NAMES:
-        it = gokr(GOKR_IDX, '지수 시세', numOfRows=60, idxNm=n, beginBasDt=begin)
+        it = gokr(GOKR_IDX, '지수 시세', numOfRows=120, idxNm=n, beginBasDt=begin)
         if it is None: return []
         rows = sorted((f"{x['basDt'][:4]}-{x['basDt'][4:6]}-{x['basDt'][6:8]}", fnum(x.get('clpr'))) for x in it if x.get('basDt') and fnum(x.get('clpr')))
         if not rows: log('지수 시세', n, '자료 없음'); continue
-        out.append({'n': n, 'last': rows[-1], 'chg1': round(rows[-1][1] / rows[-2][1] - 1, 4) if len(rows) > 1 else None, 'chg20': round(rows[-1][1] / rows[-21][1] - 1, 4) if len(rows) > 20 else None})
+        ma = lambda k: round(sum(v for _, v in rows[-k:]) / k, 2) if len(rows) >= k else None
+        out.append({'n': n, 'ma20': ma(20), 'ma60': ma(60), 'last': rows[-1], 'chg1': round(rows[-1][1] / rows[-2][1] - 1, 4) if len(rows) > 1 else None, 'chg20': round(rows[-1][1] / rows[-21][1] - 1, 4) if len(rows) > 20 else None})
     return out
 ETF = etf_list(); log('ETF', len(ETF), '종목')
 IDX = index_list(); log('지수', len(IDX), '개')

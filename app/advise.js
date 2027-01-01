@@ -24,13 +24,17 @@ export function loadNames() {
 }
 export const names = () => N;
 // 손절가 계산에 쓸 종목별 시세(최근 130거래일)
-const pxs = new Map();
+const pxs = new Map(), sdat = new Map();
 export async function stockPx(code) {
   if (pxs.has(code)) return pxs.get(code); await loadMarket(); const inM = M?.stocks.find((s) => s.code === code);
-  let px = inM?.px ?? null; if (!inM && M && !M.sample) { try { const r = await fetch(`data/market/s/${encodeURIComponent(code)}.json`); if (r.ok) px = (await r.json()).stock?.px ?? null; } catch { /* 없음 */ } }
+  let px = inM?.px ?? null; sdat.set(code, inM ?? null); if (!inM && M && !M.sample) { try { const r = await fetch(`data/market/s/${encodeURIComponent(code)}.json`); if (r.ok) { const st = (await r.json()).stock ?? null; px = st?.px ?? null; sdat.set(code, st); } } catch { /* 없음 */ } }
   pxs.set(code, px); return px;
 }
 export const pxNow = (code) => pxs.get(code);
+export const stockNow = (code) => sdat.get(code) ?? null; // 보유 평가에 쓰는 종목 자료(재무·공시·관리종목). 받기 전이면 null
+let BT = null; // 지금 규칙의 과거 시험 성적(data/backtest.json)
+export const backtest = () => BT;
+export function loadBacktest() { return BT ? Promise.resolve(BT) : fetch('data/backtest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((j) => (BT = j)).catch(() => null); }
 export const market = () => M;
 // 권리 일정(data/market/rights.json)과 미국 기업 재무(data/market/us.json). 수집이 안 된 날에는 파일이 없어 빈 값으로 둔다
 let X = null, xLoading = null;
