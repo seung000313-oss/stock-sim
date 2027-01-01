@@ -438,21 +438,21 @@ def deriv_day(kind, d, urls):
         if pick: return pick, u
         if r and not flt: log('코스피 200 이름을 못 찾음, 상품 이름 예:', sorted({x.get('prdCtg') for x in r})[:12])
     return [], urls[0]
-dv = load('deriv.json', {}); fut_urls, opt_urls = [f'{b}/{o}' for b in DERIV for o in FUT_OPS if o.endswith(b[-2:])], [f'{b}/{o}' for b in DERIV for o in OPT_OPS if o.endswith(b[-2:])]; t3 = time.time(); fut_dead = opt_dead = False
+dv = load('deriv.json', {}); fut_urls, opt_urls = [f'{b}/{o}' for b in DERIV for o in FUT_OPS if o.endswith(b[-2:])], [f'{b}/{o}' for b in DERIV for o in OPT_OPS if o.endswith(b[-2:])]; t3 = time.time(); fut_dead = opt_dead = False; fail = {'fut': 0, 'opt': 0}  # 서버가 연결을 끊는 날이 있어 세 번 연속 실패해야 이번 실행에서 그만 묻는다
 for d in store['days'][-22:]:
     if time.time() - t3 > 6 * 60: log('선물·옵션은 시간을 다 써서 다음 실행에서 이어 받아요'); break
     cur = dv.get(d, {})
     if 'fut' not in cur and not fut_dead:
         rows, u = deriv_day('fut', d, fut_urls)
-        if rows is None: fut_dead = True
+        if rows is None: fail['fut'] += 1; fut_dead = fail['fut'] >= 3
         elif rows:
-            f = max(rows, key=lambda x: num(x.get('trqu')) or 0); oi = [num(x.get('opnint')) for x in rows]
+            fail['fut'] = 0; f = max(rows, key=lambda x: num(x.get('trqu')) or 0); oi = [num(x.get('opnint')) for x in rows]
             cur['fut'] = {'n': (f.get('itmsNm') or '').strip(), 'c': fnum(f.get('clpr')), 'oi': sum(v for v in oi if v) or None, 'v': num(f.get('trqu'))}
     if 'opt' not in cur and not opt_dead:
         rows, u = deriv_day('opt', d, opt_urls)
-        if rows is None: opt_dead = True
+        if rows is None: fail['opt'] += 1; opt_dead = fail['opt'] >= 3
         elif rows:
-            s = {'C': [0, 0], 'P': [0, 0]}
+            fail['opt'] = 0; s = {'C': [0, 0], 'P': [0, 0]}
             for x in rows:
                 m = re.search(r'\s([CP])\s', f" {x.get('itmsNm') or ''} ")
                 if m: s[m.group(1)][0] += num(x.get('trqu')) or 0; s[m.group(1)][1] += num(x.get('opnint')) or 0
@@ -474,29 +474,39 @@ if DV:
 # (3) 주식 권리 일정(배당·증자·감자 등, 한국예탁결제원 자료). 공공누리 제2유형: 출처표시, 상업적 이용 금지. 이 사이트는 개인 학습용이라 비상업으로 쓴다
 RIGHT = 'https://apis.data.go.kr/1160100/GetStocRighScheService_V2/getRighExerReasSche_V2'
 def rights():
-    probe_d = today.strftime('%Y%m%d'); key = None
-    for k in ('rgtExertSttgDt', 'basDt'):  # 날짜로 거를 수 있는 항목을 찾는다. 안 걸러지면 전체(100만 건 넘음)가 잡힌다
-        r, t, u = gokr_try([RIGHT], '권리 일정', numOfRows=1, **{k: probe_d})
-        if r is None: return None
-        log('권리 일정 시험', k, '건수', t)
-        if t < 50000: key = k; break
-    if not key: log('권리 일정: 날짜로 거를 수 없어 이번에는 건너뜀'); return None
+    lo, hi = today - dt.timedelta(days=20), today + dt.timedelta(days=60)
+    r, t, u = gokr_try([RIGHT], '권리 일정', numOfRows=1000, rgtExertSttgDt=lo.strftime('%Y%m%d'))
+    if r is None: return None
+    ds = sorted(str(x.get('rgtExertSttgDt') or '') for x in r if x.get('rgtExertSttgDt'))
+    log('권리 일정 시험: 시작일', lo.isoformat(), '조건 건수', t, '받은 표본 날짜', ds[:1], '~', ds[-1:])
+    if t > 200000: log('권리 일정: 날짜 조건이 먹지 않아 이번에는 건너뜀'); return None
     norm = lambda s: re.sub(r'\(주\)|㈜|주식회사|\s|\.|,', '', str(s or '')).upper()
     by = {}
     for c, m in store['meta'].items():
         if m.get('market') in ('KOSPI', 'KOSDAQ', 'KONEX') and m.get('name'): by.setdefault(norm(m['name']), c)
-    got, miss, t4, days_ = {}, {}, time.time(), 0
-    for i in range(-20, 46):
-        if time.time() - t4 > 5 * 60: log('권리 일정은 시간을 다 써서 일부만 받았어요'); break
-        d = (today + dt.timedelta(days=i)).strftime('%Y%m%d'); rows, tot = gokr_pages(RIGHT, '권리 일정', 1000, 5, **{key: d}); days_ += 1
-        for x in rows:
-            nm = x.get('stckIssuCmpyNm'); c = by.get(norm(nm))
-            if not c: miss[nm] = miss.get(nm, 0) + 1; continue
-            ev = {'r': (x.get('stckIssuRcdNm') or '').strip(), 'k': (x.get('rgtExertRcdNm') or '').strip(), 'a': ymd(str(x.get('rgtExertSttgDt') or '')), 'b': ymd(str(x.get('rgtExertEdDt') or ''))}
-            if ev['a'] and ev not in got.setdefault(c, []): got[c].append(ev)
-        time.sleep(0.05)
+    rows, t4 = [], time.time()
+    if ds and ds[0] == ds[-1] and len(ds) == len(r) and t <= len(r):  # 그날과 같은 날만 오는 '같음' 조건: 날마다 따로 묻는다
+        rows += r
+        for i in range(1, (hi - lo).days + 1):
+            if time.time() - t4 > 5 * 60: log('권리 일정은 시간을 다 써서 일부만 받았어요'); break
+            got_, _ = gokr_pages(RIGHT, '권리 일정', 1000, 5, rgtExertSttgDt=(lo + dt.timedelta(days=i)).strftime('%Y%m%d')); rows += got_
+    else:  # 그날 이후가 모두 오는 조건: 한 번의 조회를 쪽마다 받고 기간 밖은 버린다
+        rows += r; page = 2
+        while len(rows) < t and page <= 40:
+            if time.time() - t4 > 6 * 60: log('권리 일정은 시간을 다 써서 일부만 받았어요', len(rows), '/', t); break
+            got_, _, _ = gokr_try([RIGHT], '권리 일정', pageNo=page, numOfRows=1000, rgtExertSttgDt=lo.strftime('%Y%m%d'))
+            if not got_: break
+            rows += got_; page += 1
+    got, miss, inwin = {}, {}, 0
+    for x in rows:
+        a_ = ymd(str(x.get('rgtExertSttgDt') or ''))
+        if not a_ or not (lo.isoformat() <= a_ <= hi.isoformat()): continue
+        inwin += 1; nm = x.get('stckIssuCmpyNm'); c = by.get(norm(nm))
+        if not c: miss[nm] = miss.get(nm, 0) + 1; continue
+        ev = {'r': (x.get('stckIssuRcdNm') or '').strip(), 'k': (x.get('rgtExertRcdNm') or '').strip(), 'a': a_, 'b': ymd(str(x.get('rgtExertEdDt') or ''))}
+        if ev not in got.setdefault(c, []): got[c].append(ev)
     for c in got: got[c].sort(key=lambda e: e['a'])
-    log('권리 일정', days_, '일 조회,', sum(len(v) for v in got.values()), '건(', len(got), '종목), 종목을 못 찾은 회사', len(miss), '곳, 예:', sorted(miss, key=lambda k: -miss[k])[:8])
+    log('권리 일정', len(rows), '건 받음, 기간 안', inwin, '건 →', sum(len(v) for v in got.values()), '건(', len(got), '종목), 상장 종목과 이름이 안 맞은 회사', len(miss), '곳')
     return got
 RG = rights()
 if RG is not None:
