@@ -48,6 +48,7 @@ for (let i = 61; i < days.length - 1; i++) {
   weeks.push({ i, d, next: days[i + 1], pick, pool, weak: weak(d) });
   if (weeks.length % 40 === 0) log('주', weeks.length, d, '후보 범위', pool.length);
 }
+const WI = new Map(weeks.map((w, i) => [w.d, i])); // 주 → 전체 목록 안의 순서. 기간 마지막 주도 다음 주 시가에 판다(기간 끝에서 마지막 날까지 들고 가지 않게)
 log('주 수', weeks.length);
 function rng(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
 // 한 기간 돌리기. choose(w) → 종목 목록. 주마다 다음 거래일 시가 → 다음 주 다음 거래일 시가
@@ -55,7 +56,7 @@ function run(from, to, choose, skipWeak = false, cost = COST) {
   let eq = 1, peak = 1, mdd = 0, held = [], n = 0, lastPx = new Map();
   const W = weeks.filter((w) => w.d >= from && w.d <= to);
   for (let k = 0; k < W.length; k++) {
-    const w = W[k], end = W[k + 1]?.next ?? days.at(-1); let pick = skipWeak && w.weak ? [] : choose(w);
+    const w = W[k], end = weeks[WI.get(w.d) + 1]?.next ?? days.at(-1); let pick = skipWeak && w.weak ? [] : choose(w);
     const enter = pick.map((c) => [c, bar(c, w.next)?.[1]]).filter(([, p]) => p > 0); pick = enter.map(([c]) => c);
     const changed = pick.filter((c) => !held.includes(c)).length + held.filter((c) => !pick.includes(c)).length;
     const turn = (pick.length || held.length) ? changed / (2 * Math.max(pick.length, held.length, 1)) : 0;
@@ -78,7 +79,7 @@ const test = run(...TEST, (w) => w.pick[chosen]), testGross = run(...TEST, (w) =
 const pct = rTest.filter((x) => x < testGross.ret).length / rTest.length, pass = testGross.ret > q(rTest, PASS_PCT);
 const span = (a, b) => { const W = weeks.filter((w) => w.d >= a && w.d <= b); return [W[0]?.next, W.at(-1) ? days.at(-1) > b ? W.at(-1).d : days.at(-1) : null]; };
 const out = {
-  asof: days.at(-1), verified: true, engine: 'core/score.js', etfDays, universe: `주마다 20일 평균 거래대금 상위 주식 ${UNI}곳 + ETF ${UNI_ETF}곳(우선주·스팩·관리종목·거래정지·레버리지·인버스 ETF 제외)`,
+  asof: days.at(-1), verified: true, engine: 'core/score.js', etfDays, universe: `주마다 20일 평균 거래대금 상위 주식 ${UNI}곳 + ETF ${UNI_ETF}곳(우선주·스팩·관리종목·거래정지 종목과 레버리지·인버스·채권·금리·통화 ETF 제외)`,
   rule: `주마다 상위 ${N}곳을 같은 금액으로 사서 한 주 들고, 바뀐 몫에 왕복 비용 ${COST * 100}%. 앞 기간 수익률로 하나를 고르고 뒤 기간은 한 번만 확인. 뒤 기간 수익률(비용 빼기 전)이 같은 범위에서 무작위로 고른 ${SEEDS}번(비용 빼기 전)의 ${PASS_PCT * 100}% 위치보다 높아야 '추천'.`,
   train: { span: span(...TRAIN), fam: Object.fromEntries(Object.entries(trainFam).map(([k, v]) => [k, { n: FAMILIES[k]?.n ?? '지금 사이트 점수(60점 이상)', ...v }])), random: { p25: q(rTrain, 0.25), p50: q(rTrain, 0.5), p75: q(rTrain, 0.75) }, kospi: kRet(...TRAIN) },
   chosen, chosenName: FAMILIES[chosen]?.n ?? '지금 사이트 점수',

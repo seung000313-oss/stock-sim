@@ -86,7 +86,7 @@ function testHtml() {
   const T = SR.test, tr = SR.train, fams = Object.keys(tr.fam).length, etf = SC.FAMILIES[SR.chosen]?.etf;
   return `<div class="atest"><p>고르는 법: <b>${esc(SR.chosenName)}</b>. ${esc(tr.span.join('~'))} 자료로 ${fams - 1}가지 방법과 예전 점수를 견줘 가장 나은 것을 골랐고, 그 뒤 ${esc(T.span.join('~'))}에 한 번만 확인했어요(확인 뒤 기준을 바꾸지 않았어요).</p>
   <ul class="afields"><li><small>확인 기간 수익률</small><b>${pct(T.chosen.ret)}</b></li><li><small>비용 빼기 전</small><b>${pct(T.chosenGross?.ret)}</b></li><li><small>무작위 200번 가운데</small><b>${Math.round(T.beat * 100)}%보다 나음</b></li><li><small>무작위 가운데 값</small><b>${pct(T.random.p50)}</b></li><li><small>코스피</small><b>${pct(T.kospi)}</b></li><li><small>예전 점수</small><b>${pct(T.site?.ret)}</b></li></ul>
-  <p>${SR.pass ? `무작위 75% 위치(${pct(T.random.p75)})보다 높아 '추천'으로 보여요.` : `무작위 75% 위치(${pct(T.random.p75)})보다 높지 않아 '추천' 대신 참고 목록으로 보여요.`}${T.kospi != null && T.chosen.ret < T.kospi ? ' 같은 기간 코스피보다는 낮았어요.' : ''}${etf ? ' ETF도 함께 골라요(레버리지·인버스 제외).' : ''}</p><p class="src">${esc(SR.universe)}. ${esc(SR.rule)} 기준일 ${esc(SR.asof)}</p></div>${us}`;
+  <p>${SR.pass ? `무작위 75% 위치(${pct(T.random.p75)})보다 높아 '추천'으로 보여요.` : `무작위 75% 위치(${pct(T.random.p75)})보다 높지 않아 '추천' 대신 참고 목록으로 보여요.`}${T.kospi != null && T.chosen.ret < T.kospi ? ' 같은 기간 코스피보다는 낮았어요.' : ''}${etf ? ' ETF도 함께 골라요(레버리지·인버스·채권·금리·통화 ETF 제외).' : ''}</p><p class="src">${esc(SR.universe)}. ${esc(SR.rule)} 기준일 ${esc(SR.asof)}</p></div>${us}`;
 }
 // 시장 상황에 맞춘 규칙: 횡보장은 종목당 비중을 절반으로, 손절을 좁게, 보유를 짧게. 하락장은 새로 사지 않는다(매매 계획을 내지 않음)
 function rules(P) {

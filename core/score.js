@@ -13,9 +13,10 @@ export const FAMILIES = {
 };
 const WORDS = { r60: '60일 상승률', vol20: '하루 변동', r20: '20일 등락', pbr: 'PBR', roe: 'ROE' };
 export function isEtf(s) { return s.market === 'ETF'; }
+export const CASHLIKE = /채권|국채|국고채|통안채|단기채|회사채|크레딧|전단채|금리|머니마켓|MMF|CD|KOFR|SOFR|달러|엔화|유로|위안|TDF|TRF/i; // 채권·금리·통화·자산배분 ETF
 export function eligible(s, f) { // 사고팔기 어려운 것, 구조가 다른 것은 뺀다
   if (f.short || f.halt || f.warn || !(f.val20 >= 1e9)) return false;
-  if (isEtf(s)) return !/인버스|레버리지|2X|선물인버스|곱버스|3X/i.test(s.name);
+  if (isEtf(s)) return !/인버스|레버리지|2X|곱버스|3X/i.test(s.name) && !CASHLIKE.test(s.name); // 구조가 다른 ETF와 현금·채권 같은 ETF는 뺀다
   return !/스팩|기업인수목적/.test(s.name) && !/\d?우[A-C]?$/.test(s.name);
 }
 // market: { asof, stocks: [{ code, name, market, px, ...재무 }] }. 돌려주는 값: 점수(0~100) 높은 순 목록

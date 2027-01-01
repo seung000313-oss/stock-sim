@@ -10,6 +10,8 @@ const M = { asof: day(64), discKnown: false, stocks: [
   { code: 'T2', name: '가상하락', market: 'KOSPI', px: px((i) => 10000 * (1 - i * 0.005)), shares: 1e7, ni: -1e9, equity: 1e10, liab: 1e9 },
   { code: 'E1', name: '예시지수ETF', market: 'ETF', px: px((i) => 10000 + i * 20) },
   { code: 'E2', name: '예시레버리지ETF', market: 'ETF', px: px((i) => 10000 + i * 80) },
+  { code: 'E3', name: '예시 단기채권 ETF', market: 'ETF', px: px((i) => 10000 + i) },
+  { code: 'E4', name: '예시 KOFR금리액티브', market: 'ETF', px: px((i) => 10000 + i) },
 ] };
 
 test('모든 방법이 점수 높은 순으로 돌려준다', () => {
@@ -19,6 +21,7 @@ test('레버리지·인버스 ETF는 빼고, 재무를 쓰는 방법에는 ETF�
   assert.ok(!rank(M, 'mom').some((x) => x.code === 'E2'));
   assert.ok(rank(M, 'mom').some((x) => x.code === 'E1'));
   assert.ok(!rank(M, 'value').some((x) => x.etf));
+  assert.ok(!rank(M, 'lowvol').some((x) => ['E3', 'E4'].includes(x.code))); // 채권·금리 ETF는 뺀다
   assert.ok(!rank(M, 'qmom').some((x) => x.code === 'T2')); // 적자는 뺀다
 });
 test('상승률 순서와 근거 문장', () => {
