@@ -434,6 +434,12 @@ def deriv_day(kind, d, urls):
             if flt: continue  # 상품 이름 조건을 받지 않는 주소일 수 있어 조건 없이 한 번 더 본다
             return None, None
         if u: urls[:] = [u]
+        page, per = 2, 5000 if not flt else 2000
+        while len(r) < t and page <= 10:  # 옵션은 하루 행사가·만기가 많아 한 쪽에 다 오지 않는다. 다 받아야 콜·풋이 한쪽으로 쏠리지 않는다
+            more, _, _ = gokr_try([u], '코스피 200 옵션' if kind == 'opt' else '코스피 200 선물', tries=1, pageNo=page, basDt=d.replace('-', ''), numOfRows=per, **flt)
+            if not more: break
+            r += more; page += 1
+        if len(r) < t: return None, None  # 다 못 받은 날은 쌓지 않고 다음 실행에서 다시 받는다
         pick = [x for x in r if k200(x)]
         if pick: return pick, u
         if r and not flt: log('코스피 200 이름을 못 찾음, 상품 이름 예:', sorted({x.get('prdCtg') for x in r})[:12])
@@ -448,6 +454,7 @@ for d in store['days'][-22:]:
         elif rows:
             fail['fut'] = 0; f = max(rows, key=lambda x: num(x.get('trqu')) or 0); oi = [num(x.get('opnint')) for x in rows]
             cur['fut'] = {'n': (f.get('itmsNm') or '').strip(), 'c': fnum(f.get('clpr')), 'oi': sum(v for v in oi if v) or None, 'v': num(f.get('trqu'))}
+    if cur.get('opt', {}).get('full') != 1: cur.pop('opt', None)  # 첫 배포 때 한 쪽만 받아 풋이 빠진 날은 다시 받는다
     if 'opt' not in cur and not opt_dead:
         rows, u = deriv_day('opt', d, opt_urls)
         if rows is None: fail['opt'] += 1; opt_dead = fail['opt'] >= 3
@@ -456,7 +463,7 @@ for d in store['days'][-22:]:
             for x in rows:
                 m = re.search(r'\s([CP])\s', f" {x.get('itmsNm') or ''} ")
                 if m: s[m.group(1)][0] += num(x.get('trqu')) or 0; s[m.group(1)][1] += num(x.get('opnint')) or 0
-            if s['C'][0]: cur['opt'] = {'cv': s['C'][0], 'pv': s['P'][0], 'co': s['C'][1], 'po': s['P'][1]}
+            if s['C'][0]: cur['opt'] = {'cv': s['C'][0], 'pv': s['P'][0], 'co': s['C'][1], 'po': s['P'][1], 'full': 1}
     if cur: dv[d] = cur
 dv = {k: v for k, v in dv.items() if k >= store['days'][0]}; keep('deriv.json', dv)
 fd, od = [(d, dv[d]['fut']) for d in sorted(dv) if 'fut' in dv[d]], [(d, dv[d]['opt']) for d in sorted(dv) if 'opt' in dv[d]]
