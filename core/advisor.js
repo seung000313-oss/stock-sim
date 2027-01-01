@@ -211,8 +211,10 @@ export function review(h, c) {
   } else miss.push(kind === 'us' || kind === 'usetf' ? '일별 시세(미국 종목은 사이트에 일별 시세가 없어 흐름을 못 봐요)' : '최근 61거래일 시세(흐름 판단)');
   if (kind === 'kr') {
     if (stock?.warn) exitWhy.push('관리종목 지정 공시가 있어요');
-    const bad = (stock?.disc ?? []).filter((d) => d.tone < 0 && days(d.date, asof ?? d.date) <= 20);
+    const recent = (stock?.disc ?? []).filter((d) => d.tone < 0 && days(d.date, asof ?? d.date) <= 20), sub = (d) => /종속회사|자회사/.test(d.title ?? '');
+    const bad = recent.filter((d) => !sub(d)), subBad = recent.filter(sub); // 자회사 공시는 이 회사 자체의 일이 아니라 매도 근거로 세지 않고 참고로만 적는다
     if (bad.length) trimWhy.push(`최근 부정 공시: ${bad[0].title}(${bad[0].date})`);
+    if (subBad.length) neg.push(`자회사 공시: ${subBad[0].title}(${subBad[0].date})`);
     if (f && !f.short) {
       if (f.loss === true) neg.push('최근 연간 적자예요'); else if (f.roe != null && f.roe >= 8) pos.push(`ROE ${f.roe}%`); else if (f.roe == null) miss.push('ROE');
       const fin_ = /금융|보험|지주/.test(sector ?? f.sector ?? '');
@@ -232,7 +234,7 @@ export function review(h, c) {
   if (rg?.mode === 'bear') neg.push(`지금은 하락장으로 봐서 새로 사지 않는 전략이에요(${rg.basis})`);
   let act;
   if (exitWhy.length) act = 'exit'; else if (trimWhy.length) act = 'trim'; else if (thin) act = 'wait';
-  else { const s = pos.length - neg.length; act = s >= 2 && rg?.mode !== 'bear' && weight * 100 < maxW * (rg?.mode === 'side' ? 0.5 : 0.75) ? 'add' : s <= -2 ? 'trim' : 'hold'; }
+  else { const s = pos.length - neg.filter((x) => !x.startsWith('자회사 공시')).length; act = s >= 2 && rg?.mode !== 'bear' && weight * 100 < maxW * (rg?.mode === 'side' ? 0.5 : 0.75) ? 'add' : s <= -2 ? 'trim' : 'hold'; }
   const why = act === 'exit' ? exitWhy : act === 'trim' ? (trimWhy.length ? trimWhy : neg) : act === 'wait' ? ['흐름과 재무를 볼 자료가 모자라 평가를 미뤄요'] : act === 'add' ? pos : (pos.length ? pos : ['뚜렷하게 사거나 팔 신호가 없어요']);
   const against = act === 'exit' || act === 'trim' ? pos : [...neg, ...(act === 'add' ? [`사면 이 종목 비중이 늘어요(지금 ${(weight * 100).toFixed(1)}%, 상한 ${maxW}%)`] : [])];
   return { ...out, act, label: ACTS[act], why, against, missing: [...new Set(miss)] };

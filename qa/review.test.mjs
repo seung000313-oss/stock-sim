@@ -25,3 +25,13 @@ test('시장 상황 세 가지', () => {
   assert.equal(r(110, 105, 100), 'bull'); assert.equal(r(101, 99, 100), 'side'); assert.equal(r(99, 105, 100), 'bear');
   assert.equal(regime({}), null);
 });
+
+test('자회사 공시는 매도 근거로 세지 않고 참고로만 적는다', async () => {
+  const { review } = await import('../core/advisor.js');
+  const day = (i) => new Date(Date.UTC(2026, 8, 1) + i * 864e5).toISOString().slice(0, 10);
+  const px = Array.from({ length: 65 }, (_, i) => [day(i), 10000, 10100, 9900, 10000, 100000]);
+  const stock = { code: 'Z1', name: '지어낸지주', market: 'KOSPI', px, disc: [{ date: day(60), tone: -1, title: '유상증자결정(종속회사의주요경영사항)' }] };
+  const r = review({ code: 'Z1', name: '지어낸지주', qty: 1, avg: 10000 }, { kind: 'kr', stock, px, price: 10000, asof: day(64), rules: { maxWeight: 20 }, weight: 0.05, regime: null });
+  assert.notEqual(r.act, 'trim');
+  assert.ok([...(r.against ?? []), ...(r.why ?? [])].some((t) => t.includes('자회사 공시')) || JSON.stringify(r).includes('자회사 공시'));
+});
