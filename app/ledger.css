@@ -73,3 +73,7 @@
 .rvwhy,.rvcon{display:grid;gap:2px;padding-left:1.1em;list-style:disc;font-size:.875rem}.rvcon{color:var(--sub)}.rvh{font-size:.8125rem;font-weight:700;color:var(--sub);margin-top:2px}
 .rvc.t-ok{box-shadow:var(--box),inset 4px 0 var(--green,#2f8f5b)}.rvc.t-info{box-shadow:var(--box),inset 4px 0 var(--blue)}.rvc.t-warn{box-shadow:var(--box),inset 4px 0 var(--amber,#c98a12)}.rvc.t-bad{box-shadow:var(--box),inset 4px 0 var(--red)}
 .tag.ok{background:#e4f3ea;color:#1f6b41}.tag.info{background:#e3edfb;color:#1d4f91}.tag.bad{background:#fbe5e3;color:#9b2a1f}.tag.mute{background:#ececec;color:#555}
+/* 제안 탭: 시장 상황별 전략 */
+.astl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px;margin:8px 0}.astl li{display:grid;gap:3px;align-content:start;padding:10px 12px;background:var(--paper);box-shadow:var(--box);opacity:.75;font-size:.875rem;line-height:1.5}.astl li.on{opacity:1;box-shadow:var(--box),inset 0 4px var(--blue)}.astl b{font-size:1rem}.astl .tag{margin-top:4px}
+
+.atest{border:1px solid var(--line,#ccc3);border-radius:10px;padding:10px 12px;margin:6px 0 8px;font-size:14px;line-height:1.55}.atest p{margin:4px 0}.atest .afields{margin:6px 0}

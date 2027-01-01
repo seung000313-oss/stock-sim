@@ -39,7 +39,7 @@ export function suggestRules({ capital, maxLoss }, market = null) {
 
 // 실제로 받은 자료에 따라 점검한 변수와 못 한 변수를 나눈다
 export function coverage(market) {
-  const S = market.stocks ?? [], cnt = (f) => S.filter(f).length, out = { checked: ['추세(20일·60일 이동평균)', '변동성(20일 표준편차, 14일 평균 진폭)', '거래대금(유동성)', '52주(자료 기간) 고가 대비 위치', 'AI·알고리즘 매매 쏠림 추정치(대리 지표)'], unchecked: [...UNCHECKED] };
+  const S = (market.stocks ?? []).filter((x) => x.market !== 'ETF'), cnt = (f) => S.filter(f).length, out = { checked: ['추세(20일·60일 이동평균)', '변동성(20일 표준편차, 14일 평균 진폭)', '거래대금(유동성)', '52주(자료 기간) 고가 대비 위치', 'AI·알고리즘 매매 쏠림 추정치(대리 지표)'], unchecked: [...UNCHECKED] };
   const add = (n, t) => { // n: 자료가 있는 종목 수. 일부만 있으면 몇 곳인지 함께 적는다
     if (typeof n === 'boolean') return (n ? out.checked : out.unchecked).push(t);
     if (!n) return out.unchecked.push(t);
@@ -88,6 +88,7 @@ export function aiProxy(s, asof) {
 export function screen(market, rules) {
   const asof = market.asof, out = [];
   for (const s of market.stocks ?? []) {
+    if (s.market === 'ETF') continue; // ETF는 재무가 없어 이 점수로 견주지 않는다(core/score.js가 따로 고름)
     const f = features(s, asof), pro = [], con = [], miss = []; if (f.short) continue;
     if (/스팩|기업인수목적/.test(s.name) || /\d?우[A-C]?$/.test(s.name)) continue; // 우선주와 스팩은 후보에서 뺀다
     if (f.halt || f.warn) continue; if (f.val20 < 1e9) continue; // 거래정지(마지막 날 거래량 0 포함)와 관리종목은 후보에서 뺀다 // 거래대금 하루 10억 원 미만은 사고팔기 어렵다
@@ -153,7 +154,7 @@ export function issues(market, codes) {
     for (const d of s.disc ?? []) if (days(d.date, asof) <= 30) out.push({ code: s.code, name: s.name, date: d.date, kind: 'disc', tone: d.tone, t: d.title, url: d.url });
     if (f.halt) out.push({ code: s.code, name: s.name, date: f.date, kind: 'price', tone: -1, t: '마지막 거래일 거래량 0, 거래정지일 수 있어요' });
     if (f.warn) out.push({ code: s.code, name: s.name, date: f.date, kind: 'disc', tone: -1, t: '관리종목 지정 공시가 있어요' });
-    const ev = earnings(s, asof); if (!ev.notice && ev.left <= 14) out.push({ code: s.code, name: s.name, date: f.date, kind: 'earn', tone: 0, t: `${ev.what} 제출 기한 ${ev.due}(12월 결산 기준, ${ev.left}일 남음)` });
+    const ev = s.market === 'ETF' ? { notice: true } : earnings(s, asof); if (!ev.notice && ev.left <= 14) out.push({ code: s.code, name: s.name, date: f.date, kind: 'earn', tone: 0, t: `${ev.what} 제출 기한 ${ev.due}(12월 결산 기준, ${ev.left}일 남음)` });
     if (f.spike > 3) out.push({ code: s.code, name: s.name, date: f.date, kind: 'price', tone: 0, t: `거래량이 20일 평균의 ${f.spike.toFixed(1)}배` });
     if (f.hiGap > -0.02) out.push({ code: s.code, name: s.name, date: f.date, kind: 'price', tone: 0, t: '52주(자료 기간) 최고가 근처' });
     const prev = s.px.at(-2)[4], ch = f.last / prev - 1; if (Math.abs(ch) >= 0.08) out.push({ code: s.code, name: s.name, date: f.date, kind: 'price', tone: ch > 0 ? 1 : -1, t: `하루 ${(ch * 100).toFixed(1)}% ${ch > 0 ? '상승' : '하락'}` });
