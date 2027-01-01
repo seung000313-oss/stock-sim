@@ -91,7 +91,9 @@ function testHtml() {
 // 시장 상황에 맞춘 규칙: 횡보장은 종목당 비중을 절반으로, 손절을 좁게, 보유를 짧게. 하락장은 새로 사지 않는다(매매 계획을 내지 않음)
 function rules(P) {
   const R = A.suggestRules(P, M), rg = A.regime(M); if (!R || !rg) return R;
-  return { ...R, maxWeight: rg.mode === 'side' ? R.maxWeight * rg.strat.weightMul : R.maxWeight, atrMult: rg.strat.atrMult, holdDays: rg.strat.holdDays, mode: rg.mode };
+  if (rg.mode !== 'side') return { ...R, mode: rg.mode }; // 상승장은 기본 규칙 그대로, 하락장은 새로 사지 않아 계획을 내지 않는다
+  const w = R.maxWeight * rg.strat.weightMul;
+  return { ...R, maxWeight: w, atrMult: rg.strat.atrMult, holdDays: rg.strat.holdDays, mode: rg.mode, why: [...R.why.filter((t) => !t.startsWith('보유 기간은')), `지금은 횡보장이라 종목당 비중을 ${w}%로, 손절을 진폭의 ${rg.strat.atrMult}배로 좁히고, 보유는 ${rg.strat.holdDays}거래일 안에 다시 봅니다.`] };
 }
 function stratHtml(rg) {
   if (!rg) return `<section class="astrat"><h2 class="sh">지금 시장과 전략</h2><p>코스피 20일·60일 평균 자료가 아직 없어 시장 상황을 나누지 못했어요. 다음 수집 뒤에 보여요.</p></section>`;
