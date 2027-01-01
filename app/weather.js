@@ -1,19 +1,12 @@
-// 창밖: 서울 시간과 서울 날씨. 기기 시간대와 상관없이 서울 기준.
+// 창밖: 서울 시간과 서울 날씨. 기기 시간대와 상관없이 서울 기준. 그림 바꾸기는 floor2.js(setSky, setWeather)가 한다.
+import { seoulSky, wxOf, setSky, setWeather, DIR } from './floor2.js';
 // 날씨는 Open-Meteo(키 없음, CC BY 4.0, 15분 간격 갱신). 못 받으면 시간만 따른다.
 const API = 'https://api.open-meteo.com/v1/forecast?latitude=37.5665&longitude=126.978&current=weather_code,temperature_2m&daily=sunrise,sunset&timezone=Asia%2FSeoul&forecast_days=1';
 const KEY = 'stock-sim:wx', FRESH = 15 * 6e4, STALE = 3 * 36e5, WAIT = 6000;
 export const CREDIT_URL = 'https://open-meteo.com/';
 
-// WMO 날씨 코드 → 창밖 네 가지와 글자
-export function kindOf(c) {
-  if (c == null || !Number.isFinite(+c)) return null;
-  c = +c;
-  if (c <= 1) return 'clear';
-  if (c <= 3 || c === 45 || c === 48) return 'cloud';
-  if ((c >= 71 && c <= 77) || c === 85 || c === 86) return 'snow';
-  if ((c >= 51 && c <= 67) || (c >= 80 && c <= 82) || c >= 95) return 'rain';
-  return null;
-}
+// WMO 날씨 코드 → 창밖 그림 이름(floor2.js의 wxOf: 맑음·구름·안개·비·눈)과 글자
+export function kindOf(c) { return c == null || !Number.isFinite(+c) || +c < 0 ? null : wxOf(+c); }
 export function textOf(c) {
   c = +c;
   return c <= 1 ? '맑음' : c === 2 ? '구름 조금' : c === 3 ? '흐림' : c === 45 || c === 48 ? '안개' : c >= 51 && c <= 57 ? '이슬비' : c >= 71 && c <= 77 || c === 85 || c === 86 ? '눈' : c >= 95 ? '뇌우' : '비';
@@ -23,16 +16,11 @@ const seoul = (now) => new Date(now + 9 * 36e5); // getUTC*가 서울 시각
 const dayOf = (now) => seoul(now).toISOString().slice(0, 10);
 const mins = (iso) => { const m = /T(\d\d):(\d\d)/.exec(iso ?? ''); return m ? +m[1] * 60 + +m[2] : null; };
 
-// 해 뜨고 지는 시각을 알면 그에 맞추고, 모르면 7시~17시 낮, 17시~19시 저녁
+// 해 뜨고 지는 시각(서울, 분)을 알면 그에 맞추고, 모르면 floor2.js가 달마다 어림한 값으로
 export function skyAt(now, sun) {
-  const k = seoul(now), m = k.getUTCHours() * 60 + k.getUTCMinutes();
-  if (sun && sun.rise != null && sun.set != null) {
-    if (m >= sun.rise + 30 && m < sun.set - 30) return 'day';
-    if ((m >= sun.set - 30 && m < sun.set + 40) || (m >= sun.rise - 30 && m < sun.rise + 30)) return 'dusk';
-    return 'night';
-  }
-  const h = k.getUTCHours();
-  return h >= 7 && h < 17 ? 'day' : h >= 17 && h < 19 ? 'dusk' : 'night';
+  if (!sun || sun.rise == null || sun.set == null) return seoulSky(now);
+  const d = seoul(now), day = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - 9 * 36e5;
+  return seoulSky(now, day + sun.rise * 6e4, day + sun.set * 6e4);
 }
 
 // 받은 응답 → 저장할 모양. 모양이 틀리면 null
@@ -63,40 +51,32 @@ export async function loadWx(now = Date.now()) {
   } catch { return false } finally { clearTimeout(t); busy = false; }
 }
 
-// 그리기: #app 안의 모든 창(.owin)과 네온 바닥(.nfloor)에 시간과 날씨를 입힌다
-const SKIES = ['day', 'dusk', 'night'];
-const NEON_WIN = [[190, 150, 132, 184], [880, 150, 132, 184]]; // 네온 관제실 그림의 두 창 (1200×771 기준)
+// 그리기: 첫 화면(#office)과 방 안 화면(.rscene)에 시간대, 날씨, 벽시계, 출처를 입힌다
 const credit = (w) => `서울 ${w.text}${w.temp != null ? ` ${w.temp}°` : ''} · 날씨 <a href="${CREDIT_URL}" target="_blank" rel="noopener">Open-Meteo.com</a>`;
-
+const SKIES = ['sky-day', 'sky-dusk', 'sky-night'];
 function label(host, w) {
-  let el = host.querySelector(':scope > .owx');
+  if (!host) return; let el = host.querySelector(':scope > .owx');
   if (!w) { el?.remove(); return; }
   if (!el) { el = document.createElement('span'); el.className = 'owx'; const bd = host.querySelector(':scope > .oboard'); if (bd && host.classList.contains('nscreen')) bd.after(el); else host.append(el); }
   const h = credit(w); if (el.innerHTML !== h) el.innerHTML = h;
 }
-function neon(fl, sky, w) {
-  const dir = fl.dataset.dir, bg = fl.querySelector('.nbg');
-  if (bg && dir && !bg.src.endsWith(`${dir}office-${sky}.webp`)) {
-    bg.src = `${dir}office-${sky}.webp`;
-    const f = fl.querySelector('.nfront'), p = fl.querySelector('.npods');
-    if (f) f.src = `${dir}office-front-${sky}.webp`; if (p) p.src = `${dir}office-pods-${sky}.webp`;
-    fl.style.backgroundImage = `url("${new URL(`${dir}side-${sky}.webp`, document.baseURI).href}")`;
-  }
-  if (bg && !fl.querySelector(':scope > .nwx')) { // 창 위 날씨 층: 옆 벽 창 띠는 그림 아래, 가운데 두 창은 그림 위
-    const side = document.createElement('i'); side.className = 'nwx nwx-side'; side.setAttribute('aria-hidden', 'true'); fl.prepend(side);
-    bg.after(...NEON_WIN.map(([x, y, ww, h]) => { const e = document.createElement('i'); e.className = 'nwx'; e.setAttribute('aria-hidden', 'true'); e.style.cssText = `--x:${x};--y:${y};--w:${ww};--h:${h}`; return e; }));
-  }
-  fl.dataset.sky = sky; if (w) fl.dataset.wx = w.kind; else delete fl.dataset.wx;
-  const scr = fl.querySelector('.nscreen'); if (scr) label(scr, w);
+const clock = (now) => { const k = seoul(now); return `${String(k.getUTCHours()).padStart(2, '0')}:${String(k.getUTCMinutes()).padStart(2, '0')}`; };
+function skyOfEl(el, sky) { // 바뀐 곳만 고친다(그림을 다시 받지 않게)
+  const cur = el.querySelector('.owin,.nfloor'); return !cur || !cur.classList.contains(`sky-${sky}`);
 }
 export function paintSky(root = document, now = Date.now()) {
-  const sky = skyNow(now), w = wxNow(now);
-  root.querySelectorAll('.owin').forEach((o) => {
-    if (!o.classList.contains(`sky-${sky}`)) { o.classList.remove(...SKIES.map((s) => `sky-${s}`), 'rain'); o.classList.add(`sky-${sky}`); }
-    if (w) o.dataset.wx = w.kind; else delete o.dataset.wx;
-    if (!o.closest('.th-neon')) label(o, w);
+  const sky = skyNow(now), w = wxNow(now), kind = w?.kind ?? 'clear';
+  root.querySelectorAll('#office').forEach((o) => {
+    if (skyOfEl(o, sky)) setSky(o, sky);
+    setWeather(o, kind);
+    const c = o.querySelector('.oclk'), t = clock(now); if (c && c.textContent !== t) c.textContent = t;
+    label(o.dataset.theme === 'neon' ? o.querySelector('.nscreen') : o.querySelector('.owin'), w);
   });
-  root.querySelectorAll('.nfloor').forEach((f) => neon(f, sky, w));
+  root.querySelectorAll('.rscene').forEach((r) => { // 방 안 화면의 풍경 띠·기둥
+    const win = r.querySelector('.owin'); if (win && !win.querySelector('.owx0')) { const i = document.createElement('i'); i.className = 'owx0'; i.setAttribute('aria-hidden', 'true'); win.prepend(i); }
+    if (skyOfEl(r, sky)) { r.querySelectorAll('.owin,.nfloor').forEach((e) => { e.classList.remove(...SKIES); e.classList.add(`sky-${sky}`); }); const bg = r.querySelector('.th-neon .nbg, .rs-neon .nbg'); if (bg) bg.src = `${DIR}stage-neon-${sky}.webp`; }
+    setWeather(r, kind); label(r.querySelector('.nscreen'), w); // 나무 방 화면은 창이 바닥 그림에 가려 날씨가 안 보이므로 출처도 붙이지 않는다
+  });
   return { sky, wx: w?.kind ?? null };
 }
 
@@ -107,7 +87,8 @@ export function watchSky(app) {
   const soon = () => { if (!queued) queued = requestAnimationFrame(paint); };
   const pull = () => { if (document.hidden) return; loadWx().then((ok) => { if (ok) paint(); }); };
   new MutationObserver(soon).observe(app, { childList: true });
-  setInterval(() => { if (!document.hidden) { paint(); pull(); } }, 6e4);
+  const each = () => { if (!document.hidden) { paint(); pull(); } };
+  setTimeout(() => { each(); setInterval(each, 6e4); }, 6e4 - (Date.now() % 6e4) + 200); // 벽시계가 분이 바뀔 때 같이 바뀌게 분 경계에 맞춘다
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { paint(); pull(); } });
   paint(); pull();
 }

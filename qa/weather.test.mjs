@@ -6,8 +6,8 @@ const at = (iso) => Date.parse(iso); // 서울 시각을 UTC로 적는다: 서�
 
 test('날씨 코드를 네 가지로 줄인다', () => {
   assert.deepEqual([0, 1, 2, 3, 45, 48, 51, 61, 65, 80, 95, 99, 71, 75, 77, 85].map(kindOf),
-    ['clear', 'clear', 'cloud', 'cloud', 'cloud', 'cloud', 'rain', 'rain', 'rain', 'rain', 'rain', 'rain', 'snow', 'snow', 'snow', 'snow']);
-  assert.equal(kindOf(undefined), null); assert.equal(kindOf('x'), null); assert.equal(kindOf(30), null);
+    ['clear', 'clear', 'cloud', 'cloud', 'fog', 'fog', 'rain', 'rain', 'rain', 'rain', 'rain', 'rain', 'snow', 'snow', 'snow', 'snow']);
+  assert.equal(kindOf(undefined), null); assert.equal(kindOf('x'), null); assert.equal(kindOf(-1), null);
   assert.equal(textOf(3), '흐림'); assert.equal(textOf(95), '뇌우');
 });
 

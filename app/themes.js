@@ -1,6 +1,5 @@
 // 첫 화면 테마 두 가지. 메뉴, 담당, 자료, 단추 이름은 같고 그림과 자리만 다르다. 저장값은 id('wood' | 'neon')
-import * as wood from './floor.js';
-import * as neon from './floor-neon.js';
+import { wood, neon } from './floor2.js';
 export const THEMES = {
   wood: { id: 'wood', name: '나무 사무실', sub: '따뜻한 나무 책상과 넓은 창', dir: 'assets/room/', thumb: 'assets/theme/wood.webp', floorHtml: wood.floorHtml, mountFloor: wood.mountFloor },
   neon: { id: 'neon', name: '네온 관제실', sub: '벽 큰 화면과 도시 풍경', dir: 'assets/room-neon/', thumb: 'assets/theme/neon.webp', floorHtml: neon.floorHtml, mountFloor: neon.mountFloor },

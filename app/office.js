@@ -1,26 +1,36 @@
 // 첫 화면: 위에서 내려다본 투자 사무실 한 층. 방과 책상마다 기존 메뉴가 하나씩 들어 있다.
 // 상태 표시는 실제 상태(새 공시, 손절가 근접, 복습할 문제 등)가 있을 때만 붙인다. 숫자가 없으면 아무것도 붙이지 않는다.
-import { skyNow, paintSky } from './weather.js';
 import { headline, line } from '../core/markets.js';
 import * as L from '../core/ledger.js';
 import { themeOf } from './themes.js';
 import { seatMotion } from './seatmotion.js';
-import { mountWalk } from './walk.js';
+import { mountLife } from './life.js';
+import { WX } from './floor2.js';
+import { skyNow, wxNow, paintSky } from './weather.js';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 // 방: 이름, 들어 있는 메뉴, 이동할 곳. 책상 방에는 담당 동료가 앉는다
 export const ROOMS = [
   { id: 'boss', name: '대표실', sub: '내 수익률 · 오늘 할 일', go: 'today' },
-  { id: 'hold', name: '장부실', sub: '보유 · 일지 · 내 규칙', go: 'ledger:hold', desks: ['gyeol', 'red', 'chaewon'] },
-  { id: 'study', name: '분석실', sub: '제안 · 관심 종목', go: 'ledger', desks: ['blue', 'jian', 'serin'] },
+  { id: 'hold', name: '장부실', sub: '보유 · 일지 · 내 규칙', go: 'ledger:hold', desks: ['gyeol', 'red'] },
+  { id: 'study', name: '분석실', sub: '제안 · 관심 종목', go: 'ledger', desks: ['blue', 'jian', 'serin', 'doyun'] },
   { id: 'meet', name: '회의실', sub: '매매 복기', go: 'review' },
-  { id: 'news', name: '시황실', sub: '공시 · 환율 · 금리', go: 'today', desks: ['rumi', 'yellow', 'doyun'] },
-  { id: 'paper', name: '모의 매매석', sub: '가상 1,000만 원', go: 'paper', desks: ['sera'] },
+  { id: 'news', name: '시황실', sub: '공시 · 환율 · 금리', go: 'today', desks: ['rumi', 'yellow'] },
+  { id: 'paper', name: '모의 매매석', sub: '가상 1,000만 원', go: 'paper', desks: ['chaewon', 'sera'] },
   { id: 'train', name: '훈련실', sub: '게임 · 6개 장', go: 'home' },
   { id: 'lounge', name: '휴게실', sub: '이야기 · 동료', go: 'tales' },
   { id: 'info', name: '안내 데스크', sub: '개념 도감', go: 'guide' },
 ];
 const SHORT = { blue: '재무제표', red: '매매', yellow: '거시경제', chaewon: '주문·호가', jian: '감사·현금', serin: '가치·배당', doyun: '금리·채권', rumi: '공시', gyeol: '리스크', sera: '차트' };
+// 첫 화면 혼잣말: 실제 시장 소식이나 승현의 거래로 들릴 말은 빼고 바꾼다(이야기·문제 화면의 대사는 cast.json 그대로)
+const CALM = {
+  yellow: ['큰 그림부터 그려 볼까요?', '환율 공부는 커피랑 같이요.', '경제 기사 읽는 법 알려 드릴게요.'],
+  rumi: ['딩동이가 울면 진짜 중요한 거야.', '유상증자랑 무상증자, 헷갈리지 마!', '공시는 제목보다 본문이야!'],
+  doyun: ['만기를 먼저 보십시오.', '채권은 약속입니다.', '표는 천천히 읽으십시오.'],
+  jian: ['주석부터 읽으세요.', '감사의견이 한정이면 거기서 멈춥니다.', '현금흐름표도 같이 보세요.'],
+  chaewon: ['주문 유형부터 확인해 드릴게요.', '주문 화면은 천천히 보세요.', '수수료와 세금은 따로 계산해요.'],
+  sera: ['이번엔 내가 이겨.', '기다리는 건 취향 아니야.', '차트 그리기 내기할래?'],
+};
 const chip = (s) => (s?.t ? `<span class="ochip ${s.tone ?? ''}">${esc(s.t)}</span>` : '');
 const first = (n) => (n.length > 2 ? n.slice(1) : n); // 이름표는 짧게(성 빼기)
 
@@ -39,12 +49,12 @@ function room(r, C, S) {
 // 한 층 사무실 그림(3차 디자인). 칠판·화면 글은 실제 상태(S.note, 대표실 수익률)만 쓰고, 없으면 비운다
 function floor2(C, S, T, sky) {
   const people = Object.fromEntries(Object.keys(SHORT).filter((d) => C[d]).map((d) => [d, { name: first(C[d].name), role: SHORT[d], color: C[d].color, chip: S.who[d], go: S.who[d]?.go }])), B = S.boss ?? {};
-  talk = Object.fromEntries(Object.keys(people).filter((d) => !people[d].chip?.t).map((d) => [d, (C[d].hi ?? []).filter((t) => t.length <= 28)])); // 말풍선: 머리 위 표시가 없는 사람의 짧은 인사말
+  talk = Object.fromEntries(Object.keys(people).filter((d) => !people[d].chip?.t).map((d) => [d, (CALM[d] ?? C[d].hi ?? []).filter((t) => t.length <= 28)])); // 말풍선: 머리 위 표시가 없는 사람의 짧은 인사말
   const boards = { ...S.note, boss: `<small>보유 수익률</small><b class="${B.ret > 0 ? 'up' : B.ret < 0 ? 'dn' : ''}">${esc(B.retText ?? '-')}</b>${B.short ? `<small>${esc(B.short)}</small>` : ''}` };
   for (const k of Object.keys(boards)) if (k !== 'boss') boards[k] = boards[k] ? esc(boards[k]) : '';
   return T.floorHtml(ROOMS.map((r) => ({ ...r, chip: S.room[r.id] })), people, boards, T.dir, sky);
 }
-const skyOf = (now) => skyNow(now); // 서울 시간, 해 뜨고 지는 시각을 받았으면 그 기준(weather.js)
+const skyOf = (now) => skyNow(now); // 서울 시간. 해 뜨고 지는 시각을 받았으면 그 기준(weather.js)
 function furniture(r, S) { // 사람 없는 방은 가구 그림과 한 줄 요약
   const b = S.boss ?? {};
   if (r.id === 'boss') return `<button class="ofurn boss" data-go="ledger:hold"><i class="bdesk"></i><span class="bnum"><small>보유 수익률</small><b class="${b.ret > 0 ? 'up' : b.ret < 0 ? 'dn' : ''}">${b.retText ?? '-'}</b><small>${esc(b.note ?? '')}</small></span></button>`;
@@ -54,8 +64,8 @@ export function officeHtml(C, S = {}, now = Date.now(), theme = 'wood') {
   const T = themeOf(theme), sky = S.sky ?? skyOf(now);
   S = { who: {}, room: {}, ...S };
   const h = headline(now), ids = ROOMS.flatMap((r) => r.desks ?? []).filter((id) => C[id]), tick = [...(S.tick ?? []).map((t) => `<b>${esc(t.k)}</b><em>${esc(t.v)}</em><i>${esc(t.d)}</i>`), `<b>${h.big}</b><em>${h.at} ${h.big.includes('열림') ? '마감' : '개장'}</em>`], k = new Date(now + 9 * 36e5), clock = `${String(k.getUTCHours()).padStart(2, '0')}:${String(k.getUTCMinutes()).padStart(2, '0')}`;
-  return `<div class="office th-${T.id}" id="office" data-theme="${T.id}">
-  <div class="owin sky-${sky}"><canvas class="ocity" width="240" height="60" aria-hidden="true"></canvas>
+  return `<div class="office th-${T.id} wx-${WX.includes(S.weather ?? wxNow(now)?.kind) ? S.weather ?? wxNow(now).kind : 'clear'}" id="office" data-theme="${T.id}">
+  <div class="owin sky-${sky}"><i class="owx0" aria-hidden="true"></i><canvas class="ocity" width="240" height="60" aria-hidden="true"></canvas>
     <div class="oboard" role="status"><span class="otick">${tick[0]}</span><span class="oclk">${clock}</span><small>${esc(line(h.kr, now))}</small><small>${esc(line(h.us, now))}</small>${S.asof ? `<small class="asof">국내 자료는 ${esc(S.asof)} 종가 기준</small>` : ''}<template class="oticks">${tick.slice(1).map((t) => `<span>${t}</span>`).join('')}</template></div></div>
   <div class="obody"><aside class="oroster" aria-label="동료">${ids.map((id) => `<button class="oface" data-go="${S.who[id]?.go ?? ROOMS.find((r) => r.desks?.includes(id))?.go ?? 'tales'}" data-who="${id}" style="--c:${C[id].color}"><img src="assets/cast/${id}-3.webp" alt=""><b>${esc(first(C[id].name))}</b>${chip(S.who[id])}</button>`).join('')}</aside>
     <div class="ofloorw"><div class="ofloor" id="ofloor">${floor2(C, S, T, sky)}</div></div></div>
@@ -83,7 +93,7 @@ export function mountOffice(root, now = Date.now(), mood = '') {
   stopOffice(); wrap = root.querySelector('#office'); if (!wrap) return; const cv = wrap.querySelector('.ocity'); city(cv, now, mood);
   const tk = wrap.querySelector('.otick'), list = [tk.innerHTML, ...[...wrap.querySelector('.oticks').content.children].map((e) => e.innerHTML)]; let i = 0;
   if (list.length > 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches) timer = setInterval(() => { if (!tk.isConnected) return stopOffice(); i = (i + 1) % list.length; tk.innerHTML = list[i]; }, 4000); // 전광판은 4초마다 다음 지표
-  const floor = wrap.querySelector('#ofloor'), fw = wrap.querySelector('.ofloorw'), toRoom = themeOf(wrap.dataset.theme).mountFloor(fw, wrap.querySelector('.owin')); stopWalk = mountWalk(floor, wrap.dataset.theme); still = seatMotion(floor, talk); paintSky(wrap);
+  const floor = wrap.querySelector('#ofloor'), fw = wrap.querySelector('.ofloorw'), toRoom = themeOf(wrap.dataset.theme).mountFloor(fw, wrap.querySelector('.owin')); stopWalk = mountLife(floor, wrap.dataset.theme); still = seatMotion(floor, talk); paintSky(wrap);
   wrap.addEventListener('click', (e) => {
     const b = e.target.closest('[data-zone-go]'); if (!b) return;
     for (const x of wrap.querySelectorAll('[data-zone-go]')) x.classList.toggle('on', x === b);

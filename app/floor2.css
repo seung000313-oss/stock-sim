@@ -1,0 +1,52 @@
+/* 새 자리 배치(두 테마 공용). theme.css 뒤에 읽는다 */
+.nfloor{isolation:isolate}.nroom{display:none}
+.th-wood .ofloorw{--k:1;background:#a89283}
+.th-wood .nfloor{background:url(../assets/room/wall.webp) 50% calc(100% - 425px*var(--k))/calc(80px*var(--k)) calc(320px*var(--k)) repeat-x,url(../assets/room/floor.webp) 50% 100%/calc(192px*var(--k)) calc(96px*var(--k))}
+.th-wood .nbg{width:calc(2000px*var(--k));height:calc(675px*var(--k));left:calc(round(down,50%,1px) - 1000px*var(--k));top:calc(100% - 675px*var(--k))}
+.nfloor .npod{width:calc(232px*var(--k));height:calc(112px*var(--k));max-width:none;pointer-events:none}
+.nfloor>.ngo,.nfloor>.nboard,.nfloor>i[data-zone]{width:calc(var(--w)*var(--k)*1px);height:calc(var(--h)*var(--k)*1px)}.nfloor>i[data-zone]{pointer-events:none}
+.nfloor>.nhit{left:calc(round(down,50%,1px) + (var(--x) - 652)*var(--k)*1px);top:calc(100% - (771 - var(--y) + 108)*var(--k)*1px);width:calc(104px*var(--k));height:calc(158px*var(--k))}
+.nhit .ntag{top:calc(127px*var(--k))!important}
+.nfloor .nsign{min-height:20px;padding:0 7px}.nsign.mid{transform:translateX(-50%)}.nsign b{font-size:.875rem}
+.nboard{display:grid;place-content:center;justify-items:center;text-align:center;font-size:.8125rem;line-height:1.25;color:var(--ink);font-weight:600;text-wrap:balance;pointer-events:none}
+.nboard.dark{color:#fff}.nboard small{font-size:.75rem;font-weight:400;opacity:.92}.nboard b{font:700 1.25rem/1.1 var(--head);font-variant-numeric:tabular-nums}.nboard.dark .up{color:#ff8a80}.nboard.dark .dn{color:#8fb4ff}
+/* 타자와 옆 보기 그림(pose.js) */
+.nsx{width:calc(128px*var(--k));height:calc(192px*var(--k));max-width:none;clip-path:inset(0 0 calc(80px*var(--k)) 0);pointer-events:none;object-fit:cover;object-position:calc(var(--f,0)*100%/3) 0}
+/* 창밖: 도시 그림 위에 구름, 비, 눈, 안개를 얹는다. 나무는 위쪽 창, 네온은 벽 유리창 뒤 */
+.nsky{z-index:-2;width:calc(2800px*var(--k));height:calc(190px*var(--k))}.nfloor>.nsky{left:calc(round(down,50%,1px) - 1400px*var(--k));top:calc(100% - 617px*var(--k))}
+.sky-day{--city:url(../assets/room/city-day.webp);--cloud:url(../assets/office2/cloud-day.webp);--fog:#cfd8e2}.sky-dusk{--city:url(../assets/room/city-dusk.webp);--cloud:url(../assets/office2/cloud-dusk.webp);--fog:#c8aab4}.sky-night{--city:url(../assets/room/city-night.webp);--cloud:url(../assets/office2/cloud-night.webp);--fog:#59618a}
+.nsky{background:var(--city) 50% 100%/calc(960px*var(--k)) calc(190px*var(--k)) repeat-x}
+.nsky::before,.nsky::after,.owin>.owx0::before,.owin>.owx0::after{content:"";position:absolute;inset:0;pointer-events:none;image-rendering:pixelated}.owx0{position:absolute;inset:0;pointer-events:none}
+:is(.wx-cloud,.wx-rain,.wx-snow) :is(.nsky,.owx0)::before{background:var(--cloud) 0 100%/calc(960px*var(--k,1)) calc(190px*var(--k,1)) repeat-x;animation:cl 160s steps(960) infinite}
+.wx-cloud :is(.nsky,.owx0)::before{opacity:.8}
+.wx-fog :is(.nsky,.owx0)::before{background:linear-gradient(#0000,var(--fog) 70%);opacity:.85}
+.wx-rain :is(.nsky,.owx0)::after{background:url(../assets/office2/rain.webp) 0 0/calc(120px*var(--k,1)) calc(120px*var(--k,1));animation:rn .5s steps(10) infinite}
+.wx-snow :is(.nsky,.owx0)::after{background:url(../assets/office2/snow.webp) 0 0/calc(120px*var(--k,1)) calc(120px*var(--k,1));animation:sn 7s steps(70) infinite}
+@keyframes cl{to{background-position:calc(960px*var(--k,1)) 100%}}@keyframes rn{to{background-position:calc(-40px*var(--k,1)) calc(120px*var(--k,1))}}@keyframes sn{to{background-position:calc(-120px*var(--k,1)) calc(120px*var(--k,1))}}
+/* 걷는 사람과 점심 */
+.nfloor>.walker{z-index:400}.nfloor>.wsay{z-index:1100;width:max-content;max-width:calc(190px*max(1,var(--k)*.8));text-align:center;text-wrap:balance}.nfloor>.wsay::after{content:"";position:absolute;left:calc(50% + var(--tip,0px) - 4px);top:100%;width:8px;height:6px;background:#fff;box-shadow:-2px 0 var(--ink),2px 0 var(--ink),0 2px var(--ink)}
+.nfloor>.ltable{width:calc(232px*var(--k));height:calc(72px*var(--k));pointer-events:none}
+.nfloor.lunch .ntag small{display:none}.nfloor.lunch .nhit{height:calc(144px*var(--k))}.nfloor.lunch .nhit .ntag{top:calc(125px*var(--k))!important}.nfloor.lunch .front{display:none}.nfloor.lunch .nsign.pod{translate:0 calc(-50px*var(--k))}
+.nfloor .walker.eat{height:calc(120px*var(--k));background-size:400% 400%}.nfloor .walker.eat.own{width:calc(128px*var(--k));height:calc(112px*var(--k));background-size:calc(512px*var(--k)) calc(192px*var(--k))}
+@media (prefers-reduced-motion:reduce){.nsky::before,.nsky::after,.owx0::before,.owx0::after{animation:none!important}}
+/* 나무 사무실 크기 */
+.th-wood .ofloorw{height:clamp(485px,calc(100svh - 255px - max(0px, env(safe-area-inset-bottom) - 22px)),675px)}
+@media (min-width:900px){
+  .th-wood{--wh:clamp(112px,calc(100vh - var(--top) - 749px*var(--k,1)),320px)}
+  .th-wood .obody{height:clamp(538px,calc(100vh - var(--top) - var(--wh) - 74px),675px)}.th-wood .ofloorw{height:100%}
+}
+@media (min-width:1920px) and (min-height:1072px){.th-wood,.th-wood .ofloorw{--k:1.3}.th-wood{--wh:clamp(150px,calc(100vh - var(--top) - 74px - 878px),420px)}.th-wood .obody{height:calc(100vh - var(--top) - var(--wh) - 74px);max-height:878px}}
+@media (min-width:2300px) and (min-height:1300px){.th-wood,.th-wood .ofloorw{--k:1.6}.th-wood{--wh:clamp(150px,calc(100vh - var(--top) - 74px - 1080px),480px)}.th-wood .obody{max-height:1080px}}
+/* 큰 화면의 네온: 둘레에 천장, 바닥, 양옆 방을 잇는다 */
+@media (min-width:1368px){
+  .th-neon .obody{height:clamp(632px,calc(100vh - var(--top) - 74px),960px*var(--k));max-height:none}
+  .th-neon .ofloorw .nfloor{--fl:clamp(0px,50% - 385.5px*var(--k),80px*var(--k))}
+  .th-neon .ofloorw .nfloor>*{top:calc(100% - (771 - var(--y,0))*var(--k)*1px - round(down,var(--fl),1px))}
+  .th-neon .ofloorw .nfloor>.nhit{top:calc(100% - (771 - var(--y) + 108)*var(--k)*1px - round(down,var(--fl),1px))}.th-neon .ofloorw .nfloor>.nsky{top:calc(100% - 617px*var(--k) - round(down,var(--fl),1px))}
+  .th-neon .ofloorw .nfloor::before{content:"";position:absolute;z-index:-1;left:calc(round(down,50%,1px) - 1400px*var(--k));top:calc(100% - 880px*var(--k) - round(down,var(--fl),1px));width:calc(2800px*var(--k));height:calc(960px*var(--k));background:var(--wide) calc(400px*var(--k)) 0/calc(2000px*var(--k)) 100% repeat-x;pointer-events:none}
+  .th-neon .ofloorw .nbg{clip-path:inset(calc(96px*var(--k)) 4px 0)}
+  #app:has(>.p-office .th-neon){background:#34313f}
+}
+@media (min-width:1920px) and (min-height:1072px){.nfloor .nsign b{font-size:1.0625rem}.nfloor .ntag b{font-size:.9375rem}.nfloor .ntag small{font-size:.8125rem}.nfloor>.wsay{font-size:.9375rem}}
+/* 방 안 화면 */
+.rscene .nfloor{min-width:1200px;height:771px}.rs-wood .rsn .nfloor,.rs-neon .rsn .nfloor{overflow:visible}.rscene.rs-wood{--k:1}.rscene.rs-wood .rsn .nsign,.rscene.rs-wood .rsn .nchip,.rscene.rs-wood .nboard,.rscene.rs-wood .rsn .ntag{display:none}
