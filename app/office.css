@@ -55,9 +55,6 @@
 @media (prefers-reduced-motion:reduce){.ofloor{transition:none}}
 .onote{position:absolute;left:8px;right:8px;bottom:8px;padding:4px 8px;background:var(--paper);box-shadow:0 0 0 2px var(--ink);font-size:.8125rem;line-height:1.4;text-align:left}
 .owx{position:absolute;right:8px;bottom:6px;z-index:1;padding:1px 6px;background:#ffffffd9;font-size:.75rem;box-shadow:0 0 0 2px var(--ink)}
-.owin.rain::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;background:repeating-linear-gradient(100deg,transparent 0 22px,#ffffff8c 22px 23px,transparent 23px 41px);background-size:41px 60px;animation:rain .6s linear infinite;opacity:.8}
-@keyframes rain{to{background-position:-10px 60px}}
-@media (prefers-reduced-motion:reduce){.owin.rain::before{animation:none}}
 .page.p-office{max-width:none;padding:0}
 
 

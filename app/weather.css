@@ -1,0 +1,22 @@
+/* 창밖 날씨(weather.js가 .owin과 .nfloor에 data-wx를 단다). 맑음은 그대로, 구름·비·눈은 창 위에 한 겹. 그림이 오면 이 층만 바꾸면 된다 */
+.owin[data-wx=cloud]::before,.owin[data-wx=rain]::before,.owin[data-wx=snow]::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none}
+.nwx{display:none;width:calc(var(--w)*var(--k)*1px);height:calc(var(--h)*var(--k)*1px);pointer-events:none}
+.nfloor[data-wx=cloud]>.nwx,.nfloor[data-wx=rain]>.nwx,.nfloor[data-wx=snow]>.nwx{display:block}
+.nwx-side{left:0;right:0;width:auto;top:calc(100% - (771 - 156)*var(--k)*1px);height:calc(179px*var(--k));
+  -webkit-mask:linear-gradient(90deg,transparent calc(22px*var(--k)),#000 0 calc(278px*var(--k)),transparent 0) calc(50% + 150px*var(--k)) 0/calc(300px*var(--k)) 100% repeat-x;
+  mask:linear-gradient(90deg,transparent calc(22px*var(--k)),#000 0 calc(278px*var(--k)),transparent 0) calc(50% + 150px*var(--k)) 0/calc(300px*var(--k)) 100% repeat-x}
+/* 구름: 하늘을 회색으로 덮는다 */
+.owin[data-wx=cloud]::before,.nfloor[data-wx=cloud]>.nwx{background:linear-gradient(#aab3c0b3,#c3c9d180)}
+.owin.sky-night[data-wx=cloud]::before,.nfloor[data-sky=night][data-wx=cloud]>.nwx{background:linear-gradient(#20253acc,#2a304899)}
+/* 비: 어두운 회색에 빗줄기 */
+.owin[data-wx=rain]::before,.nfloor[data-wx=rain]>.nwx{background:repeating-linear-gradient(104deg,transparent 0 13px,#dfe9f7a6 13px 14px,transparent 14px 27px) 0 0/54px 54px,repeating-linear-gradient(98deg,transparent 0 21px,#dfe9f766 21px 22px,transparent 22px 41px) 7px 0/82px 82px,linear-gradient(#8a94a3c7,#9aa3b099);animation:wx-rain .45s linear infinite}
+.owin.sky-night[data-wx=rain]::before,.nfloor[data-sky=night][data-wx=rain]>.nwx{background:repeating-linear-gradient(104deg,transparent 0 13px,#9fb1d180 13px 14px,transparent 14px 27px) 0 0/54px 54px,repeating-linear-gradient(98deg,transparent 0 21px,#9fb1d14d 21px 22px,transparent 22px 41px) 7px 0/82px 82px,linear-gradient(#1a1f33cc,#242a4099);animation:wx-rain .45s linear infinite}
+@keyframes wx-rain{to{background-position:-14px 54px,-15px 82px,0 0}}
+/* 눈: 흰 점이 천천히 내린다 */
+.owin[data-wx=snow]::before,.nfloor[data-wx=snow]>.nwx{background:radial-gradient(circle,#fff 0 1.6px,transparent 2.2px) 0 0/26px 26px,radial-gradient(circle,#ffffffcc 0 1.1px,transparent 1.6px) 13px 9px/19px 19px,linear-gradient(#c9d0da99,#dfe4ea66);animation:wx-snow 6s linear infinite}
+.owin.sky-night[data-wx=snow]::before,.nfloor[data-sky=night][data-wx=snow]>.nwx{background:radial-gradient(circle,#eef2ff 0 1.6px,transparent 2.2px) 0 0/26px 26px,radial-gradient(circle,#eef2ffb3 0 1.1px,transparent 1.6px) 13px 9px/19px 19px,linear-gradient(#262c44b3,#2e354f80);animation:wx-snow 6s linear infinite}
+@keyframes wx-snow{to{background-position:-26px 104px,19px 95px,0 0}}
+@media (prefers-reduced-motion:reduce){.owin[data-wx]::before,.nwx{animation:none}}
+.owx a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.rscene .owx{pointer-events:none}
+.th-neon .nscreen .owx,.rsn .nscreen .owx{position:static;justify-self:end;margin-top:calc(-4px*var(--k))}
