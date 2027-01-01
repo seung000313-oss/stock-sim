@@ -32,6 +32,14 @@ export async function stockPx(code) {
 }
 export const pxNow = (code) => pxs.get(code);
 export const market = () => M;
+// 권리 일정(data/market/rights.json)과 미국 기업 재무(data/market/us.json). 수집이 안 된 날에는 파일이 없어 빈 값으로 둔다
+let X = null, xLoading = null;
+export const extra = () => X;
+export function loadExtra() {
+  if (X) return Promise.resolve(X);
+  xLoading ??= Promise.all(['rights', 'us'].map((f) => fetch(`data/market/${f}.json`, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null))).then(([rights, us]) => (X = { rights, us }));
+  return xLoading;
+}
 let loading = null; // 받는 중에 다시 불러도 같은 약속을 돌려준다
 export function loadMarket() {
   if (M) return Promise.resolve(true); if (tried) return loading; tried = true;

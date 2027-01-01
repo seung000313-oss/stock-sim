@@ -2,7 +2,7 @@
 // 계산은 core/ledger.js가 하고, 이 파일은 그리기와 입력만 맡는다. 장부는 이 기기의 브라우저에만 저장한다.
 import { $, esc, icon, top, toast } from './ui.js';
 import * as L from '../core/ledger.js';
-import { advise, adviseActs, loadMarket, loadNames, names, stockPx, pxNow } from './advise.js';
+import { advise, adviseActs, loadMarket, loadNames, names, stockPx, pxNow, market, extra, loadExtra } from './advise.js';
 import { exits } from '../core/advisor.js';
 
 const KEY = 'stock-sim:ledger';
@@ -110,6 +110,39 @@ export function review() {
   ${done.length ? `<h2 class="sh">쓴 복기</h2><ul class="jlist">${done.slice(0, 20).map((r) => `<li><b>${esc(r.date)} ${esc(r.name)}</b><span>근거 ${['틀림', '맞음', '모름'][r.thesis]} · 규칙 ${r.rule ? '지킴' : '어김'} · ${({ stop: '손절가', target: '목표가', other: '그 밖' })[r.exit]}</span>${r.change ? `<small>다음엔: ${esc(r.change)}</small>` : ''}</li>`).join('')}</ul>` : ''}`;
 }
 
+// 시장 분위기(빚투·예탁금·선물·옵션)와 내 종목 권리 일정, 미국 기업 재무. 자료는 자동 수집본이고, 없는 날에는 빈칸으로 둔다
+const jo = (v) => `${(v / 1e12).toLocaleString('ko-KR', { maximumFractionDigits: 1 })}조 원`, eok = (v) => `${Math.round(v / 1e8).toLocaleString('ko-KR')}억 원`;
+const sg = (r, d = 1) => (r == null ? '' : `${r > 0 ? '+' : ''}${(r * 100).toFixed(d)}%`);
+const md = (d) => (d ? `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일` : '');
+const usd = (v) => (v == null ? '-' : `${(v / 1e9).toLocaleString('ko-KR', { maximumFractionDigits: 1 })}십억 달러`);
+const prevDay = (d) => { const t = new Date(`${d}T00:00:00`); do t.setDate(t.getDate() - 1); while ([0, 6].includes(t.getDay())); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
+function moodHtml() {
+  const M = market(); if (!M) return '<p class="src mkt-wait">시장 자료를 불러오는 중이에요.</p>';
+  const F = M.flow, V = M.deriv, li = [];
+  if (F?.credit?.last) li.push(`<li><small>빚으로 산 돈(신용융자 잔고)</small><b>${jo(F.credit.last[1])}${F.credit.chg20 != null ? ` · 20일 ${sg(F.credit.chg20)}` : ''}</b><span>${md(F.credit.last[0])} 기준. 늘수록 값이 떨어질 때 강제로 파는 물량(반대매매)이 커질 수 있어요.</span></li>`);
+  if (F?.deposit?.last) li.push(`<li><small>주식 사려고 맡긴 돈(투자자예탁금)</small><b>${jo(F.deposit.last[1])}${F.deposit.chg20 != null ? ` · 20일 ${sg(F.deposit.chg20)}` : ''}</b><span>${F.credit?.last ? `맡긴 돈 대비 빚 ${Math.round(F.credit.last[1] / F.deposit.last[1] * 100)}%. ` : ''}줄면 살 돈이 빠져나간다는 뜻이에요.</span></li>`);
+  if (F?.forced?.last) li.push(`<li><small>미수금 반대매매</small><b>${eok(F.forced.last[1])}</b><span>20일 평균 ${eok(F.forced.avg20)}. 평소보다 크면 빚 때문에 팔린 물량이 많았던 날이에요.</span></li>`);
+  if (V?.fut) li.push(`<li><small>코스피 200 선물(가까운 달)</small><b>${V.fut.close?.toLocaleString('ko-KR', { maximumFractionDigits: 2 })}${V.fut.chg != null ? ` · ${V.fut.days > 20 ? '20거래일' : `${V.fut.days}거래일`} ${sg(V.fut.chg)}` : ''}</b><span>미결제약정 ${V.fut.oi ? `${V.fut.oi.toLocaleString('ko-KR')}계약${V.fut.oiChg != null ? `(${sg(V.fut.oiChg)})` : ''}` : '자료 없음'}. 값과 미결제약정이 함께 늘면 그 방향에 새로 건 돈이 많다는 뜻이에요. ${md(V.fut.date)} 기준.</span></li>`);
+  if (V?.opt) li.push(`<li><small>코스피 200 옵션 풋/콜 비율</small><b>거래량 ${V.opt.pcr ?? '-'} · 20일 ${V.opt.pcr20 ?? '-'}</b><span>미결제약정 기준 ${V.opt.pcrOi ?? '-'}. 1보다 크면 하락에 대비하는 거래가 더 많다는 뜻이에요. 누가(개인·외국인·기관) 샀는지는 이 자료에 없어요.</span></li>`);
+  if (!li.length) return '<p>예탁금·신용융자와 선물·옵션 자료가 아직 들어오지 않았어요. 활용 신청 직후에는 하루쯤 걸릴 수 있어요.</p>';
+  return `<ul class="mood">${li.join('')}</ul>${[F?.src, V?.src].filter(Boolean).map((t) => src(`출처: ${t}`)).join('')}`;
+}
+function rightsHtml() {
+  const R = extra()?.rights; if (!extra()) return '<p class="src mkt-wait">권리 일정을 불러오는 중이에요.</p>';
+  if (!R) return '<p>배당·증자 일정 자료가 아직 들어오지 않았어요.</p>';
+  const mine = new Map([...LG.holdings, ...LG.watch, ...L.positions(LG.journal, false), ...L.positions(LG.journal, true)].filter((h) => h.code).map((h) => [h.code, h.name]));
+  const from = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10), rows = [];
+  for (const [c, n] of mine) for (const e of R.map[c] ?? []) if (e.a >= from) rows.push({ n, ...e });
+  rows.sort((a, b) => (a.a < b.a ? -1 : 1));
+  const line = (e) => { const std = e.k.includes('기준'); return `<li class="${e.a < today() ? 'past' : ''}"><b>${esc(e.n)}</b> ${esc(e.r)} ${esc(e.k)} ${md(e.a)}${e.b && e.b !== e.a ? `~${md(e.b)}` : ''}${std ? `<small>${md(prevDay(e.a))}쯤부터 권리가 빠진 값으로 거래돼요. 이날 떨어진 값은 손절 신호가 아닐 수 있어요(휴장일은 따로 확인).</small>` : ''}</li>`; };
+  return `${rows.length ? `<ul class="rights">${rows.map(line).join('')}</ul>` : `<p>보유·관심 종목에는 지난 2주와 앞으로 45일 안에 잡힌 권리 일정이 없어요${mine.size ? '' : '(보유·관심 종목을 넣으면 여기서 봐요)'}.</p>`}${src(`전체 ${Object.values(R.map).reduce((a, v) => a + v.length, 0).toLocaleString('ko-KR')}건 중 내 종목 ${rows.length}건 · ${R.asof} 받음 · 출처: ${R.src} · ${R.terms}. 이 사이트는 개인 학습용(비상업)으로만 써요.`)}`;
+}
+function usHtml() {
+  const U = extra()?.us; if (!U?.list?.length) return '';
+  const rows = U.list.filter((x) => x.rev || x.ni);
+  return `<details class="lform"><summary>미국 큰 회사 재무(${rows.length}곳, SEC)</summary><div class="scroll"><table class="ltab"><thead><tr><th class="name">회사</th><th>매출</th><th>순이익</th><th>부채/자본</th><th>회계연도</th></tr></thead><tbody>${rows.map((x) => `<tr><td class="name"><b>${esc(x.t)}</b><small>${esc(x.n)}</small></td><td>${usd(x.rev)}</td><td>${usd(x.ni)}</td><td>${x.liab != null && x.equity > 0 ? `${Math.round(x.liab / x.equity * 100)}%` : '-'}</td><td>${esc(x.fy ?? '-')}</td></tr>`).join('')}</tbody></table></div>${src(`${U.asof} 받음 · 출처: ${U.src} · 최근 연간 보고서(10-K, 외국 기업은 20-F) 숫자예요.`)}</details>`;
+}
+
 // 오늘 게시판
 export function today_(D, S) {
   top('<h1>오늘 게시판</h1>'); const real = L.flags(LG, L.view(LG)), pap = L.flags(LG, L.view(LG, 'paper')), todo = L.unreviewed(LG), rep = L.repeats(LG), name = (c) => D.zones.flatMap((z) => z.concepts).find((x) => x.id === c)?.name ?? c;
@@ -117,13 +150,16 @@ export function today_(D, S) {
   <section class="lform"><h2 class="sh">모의 계좌</h2>${flagList(pap)}<button class="btn sm" data-go="paper">모의 매매석으로</button></section>
   <section class="lform"><h2 class="sh">복기</h2><p>${todo.length ? `복기할 매매가 ${todo.length}개 있어요.` : '밀린 복기가 없어요.'}</p>${todo.length ? '<button class="btn sm" data-go="review">회의실로</button>' : ''}</section>
   <section class="lform"><h2 class="sh">오늘의 훈련</h2>${rep.length ? `<p>복기에서 두 번 이상 놓친 개념이에요.</p><div class="row">${rep.slice(0, 3).map((c) => `<button class="btn sm pri" data-drill="${esc(c)}">${esc(name(c))}</button>`).join('')}</div>` : '<p>반복된 실수가 아직 없어요. 훈련장에서 다음 구역을 이어 가요.</p>'}<button class="btn sm" data-go="home">훈련장으로</button></section>
+  <section class="lform"><h2 class="sh">시장 분위기</h2>${moodHtml()}</section>
+  <section class="lform"><h2 class="sh">내 종목 배당·증자 일정</h2>${rightsHtml()}</section>
+  ${usHtml()}
   <section class="lform"><h2 class="sh">관심 종목 새 공시</h2><p>공시 자동 확인은 저장소에 DART 인증키를 넣은 뒤 켜져요. 지금은 관심 종목 ${LG.watch.length}개의 조건만 보여요.</p>${LG.watch.filter((w) => w.cond).map((w) => `<p class="lcond">${esc(w.name)}: ${esc(w.cond)}</p>`).join('')}</section>`;
 }
 
 // 단추와 입력. main.js의 ACT에 합쳐진다
 export function acts({ render, go }) {
   const back = (msg) => { save(); render(); if (msg) toast(msg); };
-  loadMarket().then((ok) => { if (ok && document.querySelector('.adv-wait')) render(); }); warm(render);
+  loadMarket().then((ok) => { if (ok && document.querySelector('.adv-wait,.mkt-wait')) render(); }); loadExtra().then(() => { if (document.querySelector('.mkt-wait')) render(); }); warm(render);
   const find = (k) => LG.holdings.find((h) => h.code === k || h.name === k) ?? (byName(k) || byCode(k) ? { code: (byName(k) || byCode(k))[0], name: (byName(k) || byCode(k))[1] } : null) ?? LG.watch.find((h) => h.code === k || h.name === k) ?? L.positions(LG.journal, true).find((h) => h.code === k || h.name === k);
   return {
     ...adviseActs({ get: () => LG, set: (x) => { LG = x; }, back, today }),

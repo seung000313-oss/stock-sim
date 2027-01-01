@@ -372,6 +372,137 @@ def index_list():
 ETF = etf_list(); log('ETF', len(ETF), '종목')
 IDX = index_list(); log('지수', len(IDX), '개')
 if IDX: head['source'] += ', 금융위원회 지수시세정보(공공누리 제1유형)'; head['index'] = {'src': '금융위원회 지수시세정보(공공데이터포털, 공공누리 제1유형 출처표시)', 'list': IDX}
+# 금융위원회 자료 세 가지(2027-01-01 활용 신청). 주소는 공공데이터포털 표준 메타데이터(서비스 주소)와 공개 코드의 오퍼레이션 이름으로 맞췄다.
+# 신청 직후에는 키가 퍼지지 않아 오류가 날 수 있다. 어느 하나가 실패해도 기록만 남기고 나머지 수집과 배포는 계속한다
+def gokr_try(urls, name, tries=2, **params):  # 주소 후보를 차례로 시험해 (행, 전체 건수, 통한 주소)를 돌려준다
+    for u in urls:
+        q = urllib.parse.urlencode({'serviceKey': GOKR, 'resultType': 'json', 'pageNo': 1, **params}, safe='%')
+        try: b = raw(f'{u}?{q}', tries=tries).decode('utf-8', 'replace')
+        except Exception as e: log(f'{name} 오류', u.split('/')[-1], mask(e)[:160]); continue
+        try: j = json.loads(b)
+        except ValueError: log(f'{name} 응답', u.split('/')[-1], mask(b[:200]).replace(chr(10), ' '), '|', explain(b)); continue
+        h = j.get('response', {}).get('header', {})
+        if h.get('resultCode') not in (None, '00') or 'OpenAPI_ServiceResponse' in j:
+            t = mask(json.dumps(j, ensure_ascii=False))[:200]; log(f'{name} 응답', u.split('/')[-1], t, '|', explain(t)); continue
+        body = j.get('response', {}).get('body', {}) or {}; it = body.get('items') or {}; rows = it.get('item', []) if isinstance(it, dict) else []
+        if isinstance(rows, dict): rows = [rows]
+        return rows, int(body.get('totalCount') or len(rows)), u
+    return None, 0, None
+def gokr_pages(u, name, rows_per, maxp, **params):  # 통한 주소에서 여러 쪽을 받는다
+    out, tot, page = [], None, 1
+    while page <= maxp:
+        r, t, _ = gokr_try([u], name, pageNo=page, numOfRows=rows_per, **params)
+        if r is None: break
+        out += r; tot = t
+        if len(out) >= t or not r: break
+        page += 1
+    return out, tot
+ymd = lambda s: f'{s[:4]}-{s[4:6]}-{s[6:8]}' if s and len(s) >= 8 else None
+
+# (1) 투자자예탁금·신용융자 잔고(금융투자협회 종합통계, 이용허락 제한 없음). 단위는 원(공개 코드 여럿이 금융투자협회 발표와 대조해 원으로 확인)
+KOFIA = ('https://apis.data.go.kr/1160100/service/GetKofiaStatisticsInfoService', 'https://apis.data.go.kr/1160100/GetKofiaStatisticsInfoService_V2')
+def kofia(op, fields, name):
+    b, e = (today - dt.timedelta(days=130)).strftime('%Y%m%d'), (today + dt.timedelta(days=1)).strftime('%Y%m%d')  # endBasDt는 그날 '미만'이라 하루 더한다
+    rows, tot, u = gokr_try([f'{x}/{op}' for x in KOFIA], name, numOfRows=300, beginBasDt=b, endBasDt=e)
+    if not rows: log(name, '자료 없음' if rows is not None else '받지 못함'); return []
+    ser = sorted((ymd(r['basDt']), {f: num(r.get(f)) for f in fields}) for r in rows if r.get('basDt'))
+    log(name, len(ser), '일,', ser[0][0], '~', ser[-1][0]); return ser
+def chg(ser, f, n=20):
+    v = [(d, x[f]) for d, x in ser if x.get(f)]
+    return [v[-1], round(v[-1][1] / v[-1 - n][1] - 1, 4) if len(v) > n and v[-1 - n][1] else None] if v else [None, None]
+FLOW = {}
+cr = kofia('getGrantingOfCreditBalanceInfo', ('crdTrFingWhl', 'crdTrFingScrs', 'crdTrFingKosdaq'), '신용융자 잔고')
+cp = kofia('getSecuritiesMarketTotalCapitalInfo', ('invrDpsgAmt', 'brkTrdUcolMnyVsOppsTrdAmt'), '투자자예탁금')
+if cr:
+    (l, c20) = chg(cr, 'crdTrFingWhl'); FLOW['credit'] = {'last': l, 'chg20': c20, 'kospi': cr[-1][1].get('crdTrFingScrs'), 'kosdaq': cr[-1][1].get('crdTrFingKosdaq')}
+if cp:
+    (l, c20) = chg(cp, 'invrDpsgAmt'); FLOW['deposit'] = {'last': l, 'chg20': c20}
+    fr = [(d, x['brkTrdUcolMnyVsOppsTrdAmt']) for d, x in cp if x.get('brkTrdUcolMnyVsOppsTrdAmt') is not None]
+    if fr: FLOW['forced'] = {'last': fr[-1], 'avg20': round(sum(v for _, v in fr[-20:]) / len(fr[-20:]))}
+if FLOW:
+    FLOW['src'] = '금융위원회 금융투자협회종합통계정보(공공데이터포털, 이용허락 제한 없음, 다음 영업일 오후 1시 뒤 갱신)'; FLOW['unit'] = '원'
+    head['flow'] = FLOW; head['source'] += ', 금융투자협회 종합통계(예탁금·신용융자)'
+
+# (2) 코스피 200 선물·옵션(파생상품시세정보, 공공누리 제1유형 출처표시). 날마다 받은 값을 누적본에 쌓아 20거래일 변화를 본다
+DERIV = ('https://apis.data.go.kr/1160100/GetDerivativeProductInfoService_V3', 'https://apis.data.go.kr/1160100/GetDerivativeProductInfoService_V2')
+FUT_OPS, OPT_OPS = ('getStockFuturesPriceInfo_V3', 'getStockFuturesPriceInfo_V2'), ('getOptionsPriceInfo_V3', 'getOptionsPriceInfo_V2')
+k200 = lambda r: re.sub(r'\s', '', f"{r.get('prdCtg') or ''}{r.get('itmsNm') or ''}").find('코스피200') >= 0 and not re.search(r'미니|위클리|야간|Mini|Weekly', f"{r.get('prdCtg') or ''}{r.get('itmsNm') or ''}")
+def deriv_day(kind, d, urls):
+    for flt in ({'prdCtg': '파생 선물 코스피200 (주간)' if kind == 'fut' else '파생 옵션 코스피200'}, {}):  # 상품 이름으로 먼저 거르고, 비면 그날 전체에서 고른다
+        r, t, u = gokr_try(urls, f'코스피 200 {"선물" if kind == "fut" else "옵션"}', tries=1, basDt=d.replace('-', ''), numOfRows=5000 if not flt else 2000, **flt)
+        if r is None:
+            if flt: continue  # 상품 이름 조건을 받지 않는 주소일 수 있어 조건 없이 한 번 더 본다
+            return None, None
+        if u: urls[:] = [u]
+        pick = [x for x in r if k200(x)]
+        if pick: return pick, u
+        if r and not flt: log('코스피 200 이름을 못 찾음, 상품 이름 예:', sorted({x.get('prdCtg') for x in r})[:12])
+    return [], urls[0]
+dv = load('deriv.json', {}); fut_urls, opt_urls = [f'{b}/{o}' for b in DERIV for o in FUT_OPS if o.endswith(b[-2:])], [f'{b}/{o}' for b in DERIV for o in OPT_OPS if o.endswith(b[-2:])]; t3 = time.time(); fut_dead = opt_dead = False
+for d in store['days'][-22:]:
+    if time.time() - t3 > 6 * 60: log('선물·옵션은 시간을 다 써서 다음 실행에서 이어 받아요'); break
+    cur = dv.get(d, {})
+    if 'fut' not in cur and not fut_dead:
+        rows, u = deriv_day('fut', d, fut_urls)
+        if rows is None: fut_dead = True
+        elif rows:
+            f = max(rows, key=lambda x: num(x.get('trqu')) or 0); oi = [num(x.get('opnint')) for x in rows]
+            cur['fut'] = {'n': (f.get('itmsNm') or '').strip(), 'c': fnum(f.get('clpr')), 'oi': sum(v for v in oi if v) or None, 'v': num(f.get('trqu'))}
+    if 'opt' not in cur and not opt_dead:
+        rows, u = deriv_day('opt', d, opt_urls)
+        if rows is None: opt_dead = True
+        elif rows:
+            s = {'C': [0, 0], 'P': [0, 0]}
+            for x in rows:
+                m = re.search(r'\s([CP])\s', f" {x.get('itmsNm') or ''} ")
+                if m: s[m.group(1)][0] += num(x.get('trqu')) or 0; s[m.group(1)][1] += num(x.get('opnint')) or 0
+            if s['C'][0]: cur['opt'] = {'cv': s['C'][0], 'pv': s['P'][0], 'co': s['C'][1], 'po': s['P'][1]}
+    if cur: dv[d] = cur
+dv = {k: v for k, v in dv.items() if k >= store['days'][0]}; keep('deriv.json', dv)
+fd, od = [(d, dv[d]['fut']) for d in sorted(dv) if 'fut' in dv[d]], [(d, dv[d]['opt']) for d in sorted(dv) if 'opt' in dv[d]]
+log('선물', len(fd), '일, 옵션', len(od), '일' + (' (선물 주소 안 통함)' if fut_dead else '') + (' (옵션 주소 안 통함)' if opt_dead else ''))
+DV = {}
+if fd:
+    (d, f), base_ = fd[-1], fd[-21] if len(fd) > 20 else fd[0]
+    DV['fut'] = {'date': d, 'name': f['n'], 'close': f['c'], 'oi': f['oi'], 'days': len(fd), 'from': base_[0], 'chg': round(f['c'] / base_[1]['c'] - 1, 4) if base_[1]['c'] and base_[0] != d else None, 'oiChg': round(f['oi'] / base_[1]['oi'] - 1, 4) if f['oi'] and base_[1]['oi'] and base_[0] != d else None}
+if od:
+    d, o = od[-1]; a = od[-20:]
+    DV['opt'] = {'date': d, 'pcr': round(o['pv'] / o['cv'], 2) if o['cv'] else None, 'pcrOi': round(o['po'] / o['co'], 2) if o['co'] else None, 'pcr20': round(sum(x['pv'] for _, x in a) / max(1, sum(x['cv'] for _, x in a)), 2), 'days': len(od)}
+if DV:
+    DV['src'] = '금융위원회 파생상품시세정보(공공데이터포털, 공공누리 제1유형 출처표시, 다음 영업일 오후 1시 뒤 갱신)'; head['deriv'] = DV; head['source'] += ', 금융위원회 파생상품시세정보(공공누리 제1유형)'
+
+# (3) 주식 권리 일정(배당·증자·감자 등, 한국예탁결제원 자료). 공공누리 제2유형: 출처표시, 상업적 이용 금지. 이 사이트는 개인 학습용이라 비상업으로 쓴다
+RIGHT = 'https://apis.data.go.kr/1160100/GetStocRighScheService_V2/getRighExerReasSche_V2'
+def rights():
+    probe_d = today.strftime('%Y%m%d'); key = None
+    for k in ('rgtExertSttgDt', 'basDt'):  # 날짜로 거를 수 있는 항목을 찾는다. 안 걸러지면 전체(100만 건 넘음)가 잡힌다
+        r, t, u = gokr_try([RIGHT], '권리 일정', numOfRows=1, **{k: probe_d})
+        if r is None: return None
+        log('권리 일정 시험', k, '건수', t)
+        if t < 50000: key = k; break
+    if not key: log('권리 일정: 날짜로 거를 수 없어 이번에는 건너뜀'); return None
+    norm = lambda s: re.sub(r'\(주\)|㈜|주식회사|\s|\.|,', '', str(s or '')).upper()
+    by = {}
+    for c, m in store['meta'].items():
+        if m.get('market') in ('KOSPI', 'KOSDAQ', 'KONEX') and m.get('name'): by.setdefault(norm(m['name']), c)
+    got, miss, t4, days_ = {}, {}, time.time(), 0
+    for i in range(-20, 46):
+        if time.time() - t4 > 5 * 60: log('권리 일정은 시간을 다 써서 일부만 받았어요'); break
+        d = (today + dt.timedelta(days=i)).strftime('%Y%m%d'); rows, tot = gokr_pages(RIGHT, '권리 일정', 1000, 5, **{key: d}); days_ += 1
+        for x in rows:
+            nm = x.get('stckIssuCmpyNm'); c = by.get(norm(nm))
+            if not c: miss[nm] = miss.get(nm, 0) + 1; continue
+            ev = {'r': (x.get('stckIssuRcdNm') or '').strip(), 'k': (x.get('rgtExertRcdNm') or '').strip(), 'a': ymd(str(x.get('rgtExertSttgDt') or '')), 'b': ymd(str(x.get('rgtExertEdDt') or ''))}
+            if ev['a'] and ev not in got.setdefault(c, []): got[c].append(ev)
+        time.sleep(0.05)
+    for c in got: got[c].sort(key=lambda e: e['a'])
+    log('권리 일정', days_, '일 조회,', sum(len(v) for v in got.values()), '건(', len(got), '종목), 종목을 못 찾은 회사', len(miss), '곳, 예:', sorted(miss, key=lambda k: -miss[k])[:8])
+    return got
+RG = rights()
+if RG is not None:
+    json.dump({'asof': today.isoformat(), 'src': '금융위원회 주식권리일정정보(공공데이터포털, 원천 한국예탁결제원)', 'terms': '공공누리 제2유형: 출처표시, 상업적 이용 금지', 'map': RG}, open(f'{root}/data/market/rights.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+    head['rights'] = {'n': sum(len(v) for v in RG.values()), 'asof': today.isoformat()}
+    head['source'] += ', 한국예탁결제원 주식권리일정(공공누리 제2유형, 비상업)'
 # 종목명 자동완성용 목록: [코드, 이름, 시장, 업종, 최근 종가, 날짜]. 시장 칸은 나중에 미국 주식(NASDAQ 등)이 붙어도 같은 모양으로 쓴다
 names = [[c, store['meta'][c]['name'], store['meta'][c]['market'], (sector.get(c) or {}).get('s'), store['px'][c][-1][4], store['px'][c][-1][0]] for c in codes_all]
 json.dump({'asof': head['asof'], 'currency': 'KRW', 'etf': bool(ETF), 'list': names + [e for e in ETF if e[0] not in store['meta']]}, open(f'{root}/data/market/names.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))

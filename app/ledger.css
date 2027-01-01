@@ -64,3 +64,6 @@
 .son{display:flex;align-items:center;gap:8px;margin:6px 0;font-weight:700}.son input{width:22px;height:22px}
 .srows .fld small{font-weight:400;color:var(--sub)}
 .srows li.snone{opacity:.8;border-left:4px solid var(--sub)}
+/* 오늘 게시판: 시장 분위기, 내 종목 권리 일정 */
+.mood{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:8px;margin:8px 0}.mood li{display:grid;gap:3px;padding:10px 12px;background:var(--paper);box-shadow:var(--box)}.mood small{color:var(--sub);font-size:.8125rem}.mood b{font-size:1.0625rem;font-variant-numeric:tabular-nums}.mood span{color:var(--sub);font-size:.8125rem;line-height:1.5}
+.rights{display:grid;gap:6px;margin:8px 0}.rights li{display:grid;gap:2px;padding:8px 10px;background:var(--paper);box-shadow:var(--box),inset 4px 0 var(--blue);line-height:1.5}.rights li.past{opacity:.7;box-shadow:var(--box)}.rights small{color:var(--sub)}
