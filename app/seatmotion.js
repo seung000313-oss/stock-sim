@@ -18,7 +18,7 @@ export function seatMotion(root, say = {}) {
     if (now > s.run) { if (--s.sets <= 0) { set(s, 0); s.rest = now + span(1500, 3500); return; } s.hold = now + span(350, 900); pose(root, s.who, 'type', 1); return; }
     if (!pose(root, s.who, 'type', s.key++ % 4)) s.typing = false;
   };
-  const hit = (who) => root.querySelector(`[data-who="${who}"]:not(img)`); // 자리 그림(img)에도 data-who가 있어 말풍선이 그림 안에 들어가지 않게
+  const hit = (who) => root.querySelector(`:is(.nhit,.rhit)[data-who="${who}"]`); // 그림(img)에도 data-who가 있어 단추만 고른다
   let nextAct = performance.now() + span(4000, 9000), nextTalk = performance.now() + span(6000, 11000);
   const tick = () => {
     if (!root.isConnected) return stop();

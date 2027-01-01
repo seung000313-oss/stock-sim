@@ -63,8 +63,8 @@ function home(stay = false) {
 }
 function hub() { // 첫 화면: 투자 사무실 한 층. 방과 책상을 누르면 그 메뉴로 가고, 머리 위 표시는 실제 상태만 보여 준다
   C.stop(); P.stop(); T.stop(); $('#top').inert = false; phase('home'); at = 'hub'; trail = []; top('<h1>투자 복기실</h1>', true);
-  const draw = () => { const st = officeState({ LG: LD.ledgerState(), M: market(), log: S.log, joined: owned(D.B, S.star), next: nextSub(D.B, S.star) }); app.innerHTML = `<main class="page p-office">${officeHtml(D.cast, st, Date.now(), theme())}</main>`; mountOffice(app, Date.now(), st.mood); };
-  draw(); if (!market()) loadMarket().then((ok) => { if (ok && at === 'hub' && $('#office', app)) draw(); });
+  const draw = () => { const st = officeState({ LG: LD.ledgerState(), M: market(), log: S.log, joined: owned(D.B, S.star), next: nextSub(D.B, S.star) }); const gate = $('.start', app); app.innerHTML = `<main class="page p-office">${officeHtml(D.cast, st, Date.now(), theme())}</main>`; if (gate) app.append(gate); $('#top').inert = !!gate; mountOffice(app, Date.now(), st.mood); }; // 시장 자료가 늦게 와서 다시 그릴 때 시작 화면을 지우면 상단바가 눌리지 않은 채로 남았다
+  $('.start', app)?.remove(); draw(); if (!market()) loadMarket().then((ok) => { if (ok && at === 'hub' && $('#office', app)) draw(); });
 }
 function guide(v) { // 개념 도감. 원고는 처음 열 때 읽는다
   phase('guide'); const here = at, show = () => { if (at === here) { G.open(app, D, S, v); toTop(); } }; if (D.guide) return show();

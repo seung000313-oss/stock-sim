@@ -55,7 +55,7 @@ export const LUNCH = [
 const TABLE = [['gyeol', 'sera', 350, 492], ['rumi', 'yellow', 600, 492], ['blue', 'red', 850, 492], ['jian', 'chaewon', 475, 636], ['serin', 'doyun', 725, 636]], SIDE = 72;
 // 점심시간: 한국 시각 12시부터 1시까지
 export const isLunch = (now = Date.now()) => new Date(now + 9 * 36e5).getUTCHours() === 12;
-const BAR = { wood: [[986, 546, 'side'], [902, 546, 'side']], neon: [[998, 546, 'side'], [914, 546, 'side']] }, GAME = { wood: [[146, 668, 'back'], [196, 668, 'back']], neon: [[150, 668, 'back'], [202, 668, 'back']] };
+const BAR = { wood: [[986, 546, 'side'], [902, 546, 'side']], neon: [[998, 546, 'side'], [914, 546, 'side']] }, GAME = { wood: [[126, 668, 'back'], [212, 668, 'back']], neon: [[130, 668, 'back'], [220, 668, 'back']] };
 const shuffle = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 export function mountLife(floor, theme, { auto = true, now = () => Date.now() } = {}) {
   const base = floor.querySelector('.nfloor'); if (!base) return () => {};

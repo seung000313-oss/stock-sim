@@ -20,7 +20,7 @@ const at = (x, y, z, w, h) => `--x:${x};--y:${y + CEIL}${z ? `;z-index:${z}` : '
 const sky3 = (c) => ['day', 'dusk'].find((k) => c?.contains(`sky-${k}`)) ?? 'night';
 export const DIR = 'assets/office2/';
 function sign(r, [x, y, mid], note, z, c = '') {
-  return `<button class="nsign${mid ? ' mid' : ''}${c}" data-go="${r.chip?.go ?? r.go}" style="${at(x, y, z)}" aria-label="${esc(r.name)}, ${esc(r.sub)}${r.chip?.t ? `, ${esc(r.chip.t)}` : ''}${note && r.id !== 'boss' ? `, ${note}` : ''}"><b>${esc(r.name)}</b>${r.chip?.t ? `<i class="${r.chip.tone ?? ''}">${esc(r.chip.t)}</i>` : ''}</button>`;
+  return `<button class="nsign${mid ? ' mid' : ''}${c}" data-room="${r.id}" data-go="${r.chip?.go ?? r.go}" style="${at(x, y, z)}" aria-label="${esc(r.name)}, ${esc(r.sub)}${r.chip?.t ? `, ${esc(r.chip.t)}` : ''}${note && r.id !== 'boss' ? `, ${note}` : ''}"><b>${esc(r.name)}</b>${r.chip?.t ? `<i class="${r.chip.tone ?? ''}">${esc(r.chip.t)}</i>` : ''}</button>`;
 }
 function make(theme) {
   const neon = theme === 'neon', spot = SPOT[theme];
@@ -34,7 +34,7 @@ function make(theme) {
   function floorHtml(rooms, people, boards, dir, sky = 'night') {
     const by = Object.fromEntries(rooms.map((r) => [r.id, r]));
     const empty = rooms.filter((r) => spot[r.id]).map((r) => { const s = spot[r.id], [x, y, w, h] = s.zone, b = BOARD[r.id];
-      return `<button class="ngo" data-zone="${r.id}" data-go="${r.go}" style="${at(x, y, 860, w, h)}" aria-label="${esc(r.name)} 들어가기"></button>${!neon && b && boards[r.id] ? `<span class="nboard ${b[4]}" style="${at(b[0], b[1], 850, b[2], b[3])}">${boards[r.id]}</span>` : ''}${sign(r, s.sign, boards[r.id], 870)}`; }).join('');
+      return `<button class="ngo" data-zone="${r.id}" data-go="${r.go}" style="${at(x, y, 3, w, h)}" aria-label="${esc(r.name)} 들어가기"></button>${!neon && b && boards[r.id] ? `<span class="nboard ${b[4]}" style="${at(b[0], b[1], 850, b[2], b[3])}">${boards[r.id]}</span>` : ''}${sign(r, s.sign, boards[r.id], s.sign[1] + 24)}`; }).join('');
     const zones = ['hold', 'news', 'paper', 'study'].map((id) => { const p = PODS.find((q) => q.room === id); return `<i data-zone="${id}" style="${at(p.x - 130, p.y - 130, 0, 260, 210)}"></i>`; }).join('');
     const scr = neon ? `<div class="nscreen" style="${at(SCREEN[0], SCREEN[1], 1, SCREEN[2], SCREEN[3])}"><span class="nnote">${[boards.meet, boards.train].filter(Boolean).map((b) => `<small>${b}</small>`).join('')}</span><button class="nret" data-go="${by.boss?.go ?? 'ledger'}">${boards.boss ?? ''}</button></div>` : '';
     return `<div class="nfloor sky-${sky}">${neon ? '<i class="nsky wxsky" aria-hidden="true"></i>' : ''}<img class="nbg" src="${DIR}${neon ? `stage-neon-${sky}` : 'stage-wood'}.webp" width="${neon ? 1200 : 2000}" height="${neon ? 771 : 675}" alt="" decoding="async">${scr}${zones}${PODS.map((p, i) => pod(p, i, by, people)).join('')}${empty}</div>`;
