@@ -4,7 +4,7 @@
 //   turn: assets/room/seat/<인물>-turn.webp, 128x192 네 칸. 화면 왼쪽 보기(입 다묾, 말함), 화면 오른쪽 보기(입 다묾, 말함)
 //   eat: assets/room/seat/<인물>-eat.webp, 128x192 네 칸. 화면 오른쪽 보고 먹기(그릇 듦, 한 입), 화면 왼쪽 보고 먹기(그릇 듦, 한 입)
 //   left: assets/walk/<인물>-left.webp, 112x160 네 칸. 화면 왼쪽으로 걷기
-export const ART = { type: [], turn: [], left: [], eat: [] };
+export const ART = { type: ['rumi', 'yellow'], turn: ['rumi', 'yellow'], left: ['rumi', 'yellow'], eat: ['rumi', 'yellow'] };
 export const has = (kind, who) => ART[kind].includes(who);
 export const extraSeats = (who, style) => ['type', 'turn'].filter((k) => has(k, who)).map((k) => `<img class="nsx" src="assets/room/seat/${who}-${k}.webp" alt="" data-of="${who}" data-sheet="${k}" style="${style};visibility:hidden">`).join('');
 const base = (root, who) => root.querySelector(`.nsit[data-who="${who}"]`);

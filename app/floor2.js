@@ -1,7 +1,7 @@
 // 첫 화면 사무실(두 테마 공용). 자리와 길은 같고 그림만 다르다. floorHtml, mountFloor는 전과 같은 인자를 받는다.
 // 좌표는 도트 수. 1200x675 안에서 y는 아래로 커지고, 앞뒤 순서는 발 자리 y로 정한다.
 import { extraSeats } from './pose.js';
-export const DX = 52, CEIL = 96, W = 1200, H = 675;
+export const DX = 59, CEIL = 96, W = 1200, H = 675;
 // 책상 다섯 개. 두 명씩 앉고 모니터 뒷면이 앞을 본다. y는 손이 놓이는 높이
 export const PODS = [
   { room: 'hold', x: 300, y: 356, who: ['gyeol', 'red'] }, { room: 'news', x: 600, y: 356, who: ['rumi', 'yellow'] }, { room: 'study', x: 900, y: 356, who: ['blue', 'jian'] },

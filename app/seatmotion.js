@@ -10,8 +10,14 @@ export function seatMotion(root, say = {}) {
   const ready = (s) => s.img.naturalWidth >= s.img.naturalHeight * 2; // 네 칸 그림만
   seats.forEach((s) => { const on = () => { if (ready(s)) s.img.classList.add('smo'); }; if (s.img.complete) on(); else s.img.addEventListener('load', on, { once: true }); });
   const set = (s, f) => { if (s.typing) { s.typing = false; pose(root, s.who); } s.img.style.setProperty('--f', f); };
-  // 타자: 그림이 있는 사람은 몇 초 두드리고 잠깐 쉬기를 되풀이한다. 한 칸은 약 0.12초
-  const type = (s, now) => { if (!has('type', s.who) || s.busy) return; if (now < s.rest) return; if (!s.typing) { s.run = now + span(1800, 4500); s.typing = true; } if (now > s.run) { set(s, 0); s.rest = now + span(700, 2400); return; } if (!pose(root, s.who, 'type', s.key++ % 4)) s.typing = false; };
+  // 타자: 그림이 있는 사람은 몇 초 두드리고, 손을 올린 채 잠깐 멈췄다가 다시 두드린다. 서너 번에 한 번은 고개를 들고 쉰다. 한 칸은 약 0.12초
+  const type = (s, now) => {
+    if (!has('type', s.who) || s.busy || now < s.rest) return;
+    if (!s.typing) { s.typing = true; s.sets = 2 + Math.floor(Math.random() * 3); s.run = now + span(1500, 3200); s.hold = 0; }
+    if (s.hold) { if (now < s.hold) return; s.hold = 0; s.run = now + span(1500, 3200); }
+    if (now > s.run) { if (--s.sets <= 0) { set(s, 0); s.rest = now + span(1500, 3500); return; } s.hold = now + span(350, 900); pose(root, s.who, 'type', 1); return; }
+    if (!pose(root, s.who, 'type', s.key++ % 4)) s.typing = false;
+  };
   const hit = (who) => root.querySelector(`[data-who="${who}"]:not(img)`); // 자리 그림(img)에도 data-who가 있어 말풍선이 그림 안에 들어가지 않게
   let nextAct = performance.now() + span(4000, 9000), nextTalk = performance.now() + span(6000, 11000);
   const tick = () => {
