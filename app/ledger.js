@@ -135,7 +135,7 @@ function rightsHtml() {
   for (const [c, n] of mine) for (const e of R.map[c] ?? []) if (e.a >= from) rows.push({ n, ...e });
   rows.sort((a, b) => (a.a < b.a ? -1 : 1));
   const line = (e) => { const std = e.k.includes('기준'); return `<li class="${e.a < today() ? 'past' : ''}"><b>${esc(e.n)}</b> ${esc(e.r)} ${esc(e.k)} ${md(e.a)}${e.b && e.b !== e.a ? `~${md(e.b)}` : ''}${std ? `<small>${md(prevDay(e.a))}쯤부터 권리가 빠진 값으로 거래돼요. 이날 떨어진 값은 손절 신호가 아닐 수 있어요(휴장일은 따로 확인).</small>` : ''}</li>`; };
-  return `${rows.length ? `<ul class="rights">${rows.map(line).join('')}</ul>` : `<p>보유·관심 종목에는 지난 2주와 앞으로 45일 안에 잡힌 권리 일정이 없어요${mine.size ? '' : '(보유·관심 종목을 넣으면 여기서 봐요)'}.</p>`}${src(`전체 ${Object.values(R.map).reduce((a, v) => a + v.length, 0).toLocaleString('ko-KR')}건 중 내 종목 ${rows.length}건 · ${R.asof} 받음 · 출처: ${R.src} · ${R.terms}. 이 사이트는 개인 학습용(비상업)으로만 써요.`)}`;
+  return `${rows.length ? `<ul class="rights">${rows.map(line).join('')}</ul>` : `<p>보유·관심 종목에는 지난 2주와 앞으로 45일 안에 잡힌 권리 일정이 없어요${mine.size ? '' : '(보유·관심 종목을 넣으면 여기서 봐요)'}.</p>`}${src(`전체 ${Object.values(R.map).reduce((a, v) => a + v.length, 0).toLocaleString('ko-KR')}건 중 내 종목 ${rows.length}건 · ${R.asof} 받음${R.cover?.length && R.cover[0] < R.cover[1] ? ` · 날짜 ${R.cover[1]}일 가운데 ${R.cover[0]}일만 받아 빠진 일정이 있을 수 있어요(다음 수집 때 채워요)` : ''} · 출처: ${R.src} · ${R.terms}. 이 사이트는 개인 학습용(비상업)으로만 써요.`)}`;
 }
 function usHtml() {
   const U = extra()?.us; if (!U?.list?.length) return '';

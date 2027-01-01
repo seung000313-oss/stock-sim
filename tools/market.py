@@ -484,6 +484,7 @@ if DV:
 
 # (3) 주식 권리 일정(배당·증자·감자 등, 한국예탁결제원 자료). 공공누리 제2유형: 출처표시, 상업적 이용 금지. 이 사이트는 개인 학습용이라 비상업으로 쓴다
 RIGHT = 'https://apis.data.go.kr/1160100/GetStocRighScheService_V2/getRighExerReasSche_V2'
+RCOV = []  # [받은 날 수, 기간 날 수, 마지막 날]
 def rights():
     lo, hi = today - dt.timedelta(days=20), today + dt.timedelta(days=60)
     r, t, u = gokr_try([RIGHT], '권리 일정', numOfRows=1000, rgtExertSttgDt=lo.strftime('%Y%m%d'))
@@ -496,11 +497,20 @@ def rights():
     for c, m in store['meta'].items():
         if m.get('market') in ('KOSPI', 'KOSDAQ', 'KONEX') and m.get('name'): by.setdefault(norm(m['name']), c)
     rows, t4 = [], time.time()
-    if ds and ds[0] == ds[-1] and len(ds) == len(r) and t <= len(r):  # 그날과 같은 날만 오는 '같음' 조건: 날마다 따로 묻는다
-        rows += r
-        for i in range(1, (hi - lo).days + 1):
-            if time.time() - t4 > 5 * 60: log('권리 일정은 시간을 다 써서 일부만 받았어요'); break
-            got_, _ = gokr_pages(RIGHT, '권리 일정', 1000, 5, rgtExertSttgDt=(lo + dt.timedelta(days=i)).strftime('%Y%m%d')); rows += got_
+    if ds and ds[0] == ds[-1] and len(ds) == len(r) and t <= len(r):  # 그날과 같은 날만 오는 '같음' 조건: 날마다 따로 묻고, 받은 날은 누적본에 남겨 다음 실행에서 나머지 날을 채운다
+        cache = load('rights_days.json', {}); cache = {k: v for k, v in cache.items() if k >= lo.isoformat()}
+        slim = lambda xs: [{k: x.get(k) for k in ('stckIssuCmpyNm', 'stckIssuRcdNm', 'rgtExertRcdNm', 'rgtExertSttgDt', 'rgtExertEdDt')} for x in xs]
+        cache[lo.isoformat()] = {'at': today.isoformat(), 'rows': slim(r)}
+        todo = [lo + dt.timedelta(days=i) for i in range(1, (hi - lo).days + 1)]
+        todo = [d for d in todo if d.isoformat() not in cache] + sorted([d for d in todo if d.isoformat() in cache and cache[d.isoformat()]['at'] < (today - dt.timedelta(days=3)).isoformat()], key=lambda d: cache[d.isoformat()]['at'])  # 안 받은 날 먼저, 그다음 사흘 넘은 날
+        n_ = 0
+        for d in todo:
+            if time.time() - t4 > 5 * 60: log('권리 일정은 시간을 다 써서', n_, '일만 새로 받았어요. 남은', len(todo) - n_, '일은 다음 실행에서'); break
+            got_, tot_ = gokr_pages(RIGHT, '권리 일정', 1000, 8, rgtExertSttgDt=d.strftime('%Y%m%d'))
+            if tot_ is None or len(got_) < tot_: continue  # 다 못 받은 날은 남기지 않는다
+            cache[d.isoformat()] = {'at': today.isoformat(), 'rows': slim(got_)}; n_ += 1
+        keep('rights_days.json', cache); rows = [x for v in cache.values() for x in v['rows']]
+        log('권리 일정 누적', len(cache), '/', (hi - lo).days + 1, '일'); RCOV[:] = [len(cache), (hi - lo).days + 1, max(cache) if cache else None]
     else:  # 그날 이후가 모두 오는 조건: 한 번의 조회를 쪽마다 받고 기간 밖은 버린다
         rows += r; page = 2
         while len(rows) < t and page <= 40:
@@ -520,12 +530,12 @@ def rights():
     log('권리 일정', len(rows), '건 받음, 기간 안', inwin, '건 →', sum(len(v) for v in got.values()), '건(', len(got), '종목), 상장 종목과 이름이 안 맞은 회사', len(miss), '곳')
     return got
 RG, RG_AT = rights(), today.isoformat()
-if RG is not None: keep('rights.json', {'asof': RG_AT, 'map': RG})
+if RG is not None: keep('rights.json', {'asof': RG_AT, 'map': RG, 'cover': RCOV})
 else:
     old_ = load('rights.json', {})  # 오늘 못 받으면 지난번 일정을 쓰고 받은 날을 그대로 적는다
-    if old_.get('map'): RG, RG_AT = old_['map'], old_.get('asof'); log('권리 일정: 지난번 값으로 이어 씀,', RG_AT, '받음')
+    if old_.get('map'): RG, RG_AT, RCOV = old_['map'], old_.get('asof'), old_.get('cover', []); log('권리 일정: 지난번 값으로 이어 씀,', RG_AT, '받음')
 if RG is not None:
-    json.dump({'asof': RG_AT, 'src': '금융위원회 주식권리일정정보(공공데이터포털, 원천 한국예탁결제원)', 'terms': '공공누리 제2유형: 출처표시, 상업적 이용 금지', 'map': RG}, open(f'{root}/data/market/rights.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+    json.dump({'asof': RG_AT, 'src': '금융위원회 주식권리일정정보(공공데이터포털, 원천 한국예탁결제원)', 'terms': '공공누리 제2유형: 출처표시, 상업적 이용 금지', 'cover': RCOV, 'map': RG}, open(f'{root}/data/market/rights.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
     head['rights'] = {'n': sum(len(v) for v in RG.values()), 'asof': RG_AT}
     head['source'] += ', 한국예탁결제원 주식권리일정(공공누리 제2유형, 비상업)'
 # 종목명 자동완성용 목록: [코드, 이름, 시장, 업종, 최근 종가, 날짜]. 시장 칸은 나중에 미국 주식(NASDAQ 등)이 붙어도 같은 모양으로 쓴다
