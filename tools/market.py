@@ -419,6 +419,10 @@ if cp:
     (l, c20) = chg(cp, 'invrDpsgAmt'); FLOW['deposit'] = {'last': l, 'chg20': c20}
     fr = [(d, x['brkTrdUcolMnyVsOppsTrdAmt']) for d, x in cp if x.get('brkTrdUcolMnyVsOppsTrdAmt') is not None]
     if fr: FLOW['forced'] = {'last': fr[-1], 'avg20': round(sum(v for _, v in fr[-20:]) / len(fr[-20:]))}
+if FLOW: FLOW['got'] = today.isoformat(); keep('flow.json', FLOW)
+else:
+    FLOW = load('flow.json', {})  # 오늘 못 받으면 지난번에 받은 값을 그대로 쓴다(기준일이 화면에 함께 나온다)
+    if FLOW: log('예탁금·신용융자: 지난번 값으로 이어 씀,', FLOW.get('got'), '받음')
 if FLOW:
     FLOW['src'] = '금융위원회 금융투자협회종합통계정보(공공데이터포털, 이용허락 제한 없음, 다음 영업일 오후 1시 뒤 갱신)'; FLOW['unit'] = '원'
     head['flow'] = FLOW; head['source'] += ', 금융투자협회 종합통계(예탁금·신용융자)'
@@ -466,7 +470,7 @@ for d in store['days'][-22:]:
             if s['C'][0]: cur['opt'] = {'cv': s['C'][0], 'pv': s['P'][0], 'co': s['C'][1], 'po': s['P'][1], 'full': 1}
     if cur: dv[d] = cur
 dv = {k: v for k, v in dv.items() if k >= store['days'][0]}; keep('deriv.json', dv)
-fd, od = [(d, dv[d]['fut']) for d in sorted(dv) if 'fut' in dv[d]], [(d, dv[d]['opt']) for d in sorted(dv) if 'opt' in dv[d]]
+fd, od = [(d, dv[d]['fut']) for d in sorted(dv) if 'fut' in dv[d]], [(d, dv[d]['opt']) for d in sorted(dv) if dv[d].get('opt', {}).get('full') == 1]
 log('선물', len(fd), '일, 옵션', len(od), '일' + (' (선물 주소 안 통함)' if fut_dead else '') + (' (옵션 주소 안 통함)' if opt_dead else ''))
 DV = {}
 if fd:
@@ -515,10 +519,14 @@ def rights():
     for c in got: got[c].sort(key=lambda e: e['a'])
     log('권리 일정', len(rows), '건 받음, 기간 안', inwin, '건 →', sum(len(v) for v in got.values()), '건(', len(got), '종목), 상장 종목과 이름이 안 맞은 회사', len(miss), '곳')
     return got
-RG = rights()
+RG, RG_AT = rights(), today.isoformat()
+if RG is not None: keep('rights.json', {'asof': RG_AT, 'map': RG})
+else:
+    old_ = load('rights.json', {})  # 오늘 못 받으면 지난번 일정을 쓰고 받은 날을 그대로 적는다
+    if old_.get('map'): RG, RG_AT = old_['map'], old_.get('asof'); log('권리 일정: 지난번 값으로 이어 씀,', RG_AT, '받음')
 if RG is not None:
-    json.dump({'asof': today.isoformat(), 'src': '금융위원회 주식권리일정정보(공공데이터포털, 원천 한국예탁결제원)', 'terms': '공공누리 제2유형: 출처표시, 상업적 이용 금지', 'map': RG}, open(f'{root}/data/market/rights.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
-    head['rights'] = {'n': sum(len(v) for v in RG.values()), 'asof': today.isoformat()}
+    json.dump({'asof': RG_AT, 'src': '금융위원회 주식권리일정정보(공공데이터포털, 원천 한국예탁결제원)', 'terms': '공공누리 제2유형: 출처표시, 상업적 이용 금지', 'map': RG}, open(f'{root}/data/market/rights.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+    head['rights'] = {'n': sum(len(v) for v in RG.values()), 'asof': RG_AT}
     head['source'] += ', 한국예탁결제원 주식권리일정(공공누리 제2유형, 비상업)'
 # 종목명 자동완성용 목록: [코드, 이름, 시장, 업종, 최근 종가, 날짜]. 시장 칸은 나중에 미국 주식(NASDAQ 등)이 붙어도 같은 모양으로 쓴다
 names = [[c, store['meta'][c]['name'], store['meta'][c]['market'], (sector.get(c) or {}).get('s'), store['px'][c][-1][4], store['px'][c][-1][0]] for c in codes_all]
