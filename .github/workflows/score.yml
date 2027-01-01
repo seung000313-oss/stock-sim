@@ -8,6 +8,7 @@ on:
     paths: ['tools/score.mjs', 'core/score.js', '.github/workflows/score.yml']
 permissions:
   contents: write
+  actions: write   # 결과를 커밋한 뒤 사이트 배포를 다시 돌리려고(봇 커밋은 배포를 부르지 않음)
 concurrency:
   group: score
   cancel-in-progress: false
@@ -49,9 +50,11 @@ jobs:
         if: steps.h.outputs.left == '0' && steps.h.outputs.etf_left == '0'
         run: node --max-old-space-size=6000 tools/score.mjs .cache/bt data/score.json
       - name: 결과 커밋
+        env:
+          GH_TOKEN: ${{ github.token }}
         if: steps.h.outputs.left == '0' && steps.h.outputs.etf_left == '0'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/score.json
-          git diff --cached --quiet || (git commit -m "후보 점수 시험 결과 갱신" && for i in 1 2 3; do git pull --rebase -q origin main && git push && break; sleep 10; done)
+          git diff --cached --quiet || (git commit -m "후보 점수 시험 결과 갱신" && for i in 1 2 3; do git pull --rebase -q origin main && git push && break; sleep 10; done && gh workflow run market.yml --ref main)
