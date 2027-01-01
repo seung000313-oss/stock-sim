@@ -1,0 +1,33 @@
+name: analyze
+# 과거 자료 검증 점검과 규칙 비교. 사이트 규칙은 바꾸지 않고 결과 숫자만 실행 결과물(artifact)로 남긴다. 원자료는 올리지 않는다.
+on:
+  workflow_dispatch:
+  push:
+    branches: [analysis]
+    paths: ['tools/analyze.mjs', '.github/workflows/analyze.yml']
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 받은 자료 불러오기
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache/bt
+          key: bt-analyze-${{ github.run_id }}
+          restore-keys: bt-
+      - name: 점검과 비교 돌리기
+        run: node --max-old-space-size=6000 tools/analyze.mjs .cache/bt out
+      - name: 결과 보이기(실행 기록에서 읽을 수 있게)
+        run: echo '@@JSON@@'; gzip -9c out/analysis.json | base64 -w0; echo; echo '@@END@@'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: analysis
+          path: out/analysis.json
+          retention-days: 30
