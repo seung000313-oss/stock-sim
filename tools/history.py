@@ -11,6 +11,7 @@ START, END = dt.date.fromisoformat(os.environ.get('BT_START', '2023-01-02')), dt
 BUDGET = int(os.environ.get('BT_BUDGET', 300 * 60))
 PRICE = 'https://apis.data.go.kr/1160100/GetStockSecuritiesInfoService_V3/getStockPriceInfo_V3'
 INDEX = 'https://apis.data.go.kr/1160100/GetMarketIndexInfoService_V3/getStockMarketIndex_V3'
+ETF = 'https://apis.data.go.kr/1160100/GetSecuritiesProductInfoService_V3/getETFPriceInfo_V3'  # 금융위원회 증권상품시세정보(공공누리 제1유형)
 T0 = time.time()
 os.makedirs(f'{CACHE}/px', exist_ok=True)
 
@@ -66,6 +67,29 @@ def prices():
     left = sum(1 for k in range((END - START).days + 1) if (START + dt.timedelta(days=k)).weekday() < 5 and not os.path.exists(f'{CACHE}/px/{START + dt.timedelta(days=k):%Y%m%d}.json'))
     log('시세 새로 받은 날', got, '(휴장일', empty, ') 남은 날', left); return left
 
+def etfs():  # ETF 일별 시세. 주식 시세를 받은 거래일만 묻는다. [코드, 이름, 시가, 고가, 저가, 종가, 거래량]
+    os.makedirs(f'{CACHE}/etf', exist_ok=True); got, bad = 0, 0
+    for f in sorted(os.listdir(f'{CACHE}/px')):
+        if time.time() - T0 > BUDGET: break
+        p = f'{CACHE}/etf/{f}'
+        if os.path.exists(p) or not json.load(open(f'{CACHE}/px/{f}')): continue
+        rows, page = [], 1
+        try:
+            while True:
+                q = urllib.parse.urlencode({'serviceKey': GOKR, 'resultType': 'json', 'numOfRows': 2000, 'pageNo': page, 'basDt': f[:8]}, safe='%')
+                it, total = items(get(f'{ETF}?{q}')); rows += it
+                if not it or len(rows) >= total or page >= 3: break
+                page += 1
+            bad = 0
+        except Exception as e:
+            bad += 1; log('ETF 오류', f[:8], mask(e)[:200])
+            if bad >= 5: log('ETF 오류가 다섯 번 이어져 멈춰요'); break
+            time.sleep(10 * bad); continue
+        json.dump([[x['srtnCd'], x['itmsNm'].strip(), num(x.get('mkp')), num(x.get('hipr')), num(x.get('lopr')), num(x.get('clpr')), num(x.get('trqu'))] for x in rows if x.get('srtnCd')], open(p, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':')); got += 1
+        if got % 50 == 0: log('ETF', f[:8], len(rows), '종목')
+    left = sum(1 for f in os.listdir(f'{CACHE}/px') if not os.path.exists(f'{CACHE}/etf/{f}') and json.load(open(f'{CACHE}/px/{f}')))
+    log('ETF 새로 받은 날', got, '남은 날', left); return left
+
 def kospi():
     out = {}
     for y in range(START.year, END.year + 1):
@@ -105,4 +129,5 @@ if __name__ == '__main__':
     left = prices()
     kospi()
     if left == 0: financials()
+    if left == 0 and os.environ.get('BT_ETF'): open(os.environ.get('GITHUB_OUTPUT', '/dev/null'), 'a').write(f'etf_left={etfs()}\n')
     open(os.environ.get('GITHUB_OUTPUT', '/dev/null'), 'a').write(f'left={left}\n')

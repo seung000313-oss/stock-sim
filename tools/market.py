@@ -371,6 +371,32 @@ def index_list():
         out.append({'n': n, 'ma20': ma(20), 'ma60': ma(60), 'last': rows[-1], 'chg1': round(rows[-1][1] / rows[-2][1] - 1, 4) if len(rows) > 1 else None, 'chg20': round(rows[-1][1] / rows[-21][1] - 1, 4) if len(rows) > 20 else None})
     return out
 ETF = etf_list(); log('ETF', len(ETF), '종목')
+# ETF 일별 시세를 쌓는다(보유 평가의 흐름 판단과 후보 고르기에 씀). 실행마다 정해진 시간만큼 빠진 날을 채운다
+ETFPX = load('etfpx.json', {'days': [], 'px': {}, 'meta': {}}); t5 = time.time(); have_e = set(ETFPX['days'])
+for d in store['days'][::-1][:70]:
+    if d in have_e: continue
+    if time.time() - t5 > 4 * 60: log('ETF 시세는 시간을 다 써서 다음 실행에서 이어 받아요'); break
+    it = gokr(GOKR_ETF, 'ETF 시세', numOfRows=2000, basDt=d.replace('-', ''))
+    if it is None: break
+    if not it: continue
+    ETFPX['days'].append(d)
+    for x in it:
+        c = x.get('srtnCd')
+        if not c: continue
+        ETFPX['meta'][c] = x.get('itmsNm', '').strip(); ETFPX['px'].setdefault(c, []).append([d, num(x.get('mkp')) or 0, num(x.get('hipr')) or 0, num(x.get('lopr')) or 0, num(x.get('clpr')) or 0, num(x.get('trqu')) or 0])
+ETFPX['days'] = sorted(set(ETFPX['days']))[-70:]; cut_e = ETFPX['days'][0] if ETFPX['days'] else '9999'
+for c in list(ETFPX['px']):
+    rows = sorted({r[0]: r for r in ETFPX['px'][c] if r[0] >= cut_e}.values()); ETFPX['px'][c] = rows
+    if not rows: ETFPX['px'].pop(c); ETFPX['meta'].pop(c, None)
+keep('etfpx.json', ETFPX); log('ETF 시세 누적', len(ETFPX['days']), '거래일,', len(ETFPX['px']), '종목')
+def etf_stock(c):  # 종목 파일과 같은 모양. 재무 칸은 비운다
+    rows = [[r[0], r[1] or r[4], r[2] or r[4], r[3] or r[4], r[4], r[5]] for r in ETFPX['px'][c] if r[4] > 0]
+    return {'code': c, 'name': ETFPX['meta'].get(c, c), 'market': 'ETF', 'sector': 'ETF', 'px': rows[-65:], 'shares': None}
+etf_val = lambda c: sum(r[4] * r[5] for r in ETFPX['px'][c][-20:]) / max(1, len(ETFPX['px'][c][-20:]))
+ETF_TOP = sorted([c for c in ETFPX['px'] if len(ETFPX['px'][c]) >= 61], key=etf_val, reverse=True)[:100]
+for c in ETFPX['px']:
+    if len(ETFPX['px'][c]) >= 20: json.dump({**head, 'stock': etf_stock(c)}, open(f'{root}/data/market/s/{c}.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+if ETFPX['days']: head['source'] += ', 금융위원회 증권상품시세정보(ETF, 공공누리 제1유형)'
 IDX = index_list(); log('지수', len(IDX), '개')
 if IDX: head['source'] += ', 금융위원회 지수시세정보(공공누리 제1유형)'; head['index'] = {'src': '금융위원회 지수시세정보(공공데이터포털, 공공누리 제1유형 출처표시)', 'list': IDX}
 # 금융위원회 자료 세 가지(2027-01-01 활용 신청). 주소는 공공데이터포털 표준 메타데이터(서비스 주소)와 공개 코드의 오퍼레이션 이름으로 맞췄다.
@@ -542,6 +568,6 @@ if RG is not None:
 # 종목명 자동완성용 목록: [코드, 이름, 시장, 업종, 최근 종가, 날짜]. 시장 칸은 나중에 미국 주식(NASDAQ 등)이 붙어도 같은 모양으로 쓴다
 names = [[c, store['meta'][c]['name'], store['meta'][c]['market'], (sector.get(c) or {}).get('s'), store['px'][c][-1][4], store['px'][c][-1][0]] for c in codes_all]
 json.dump({'asof': head['asof'], 'currency': 'KRW', 'etf': bool(ETF), 'list': names + [e for e in ETF if e[0] not in store['meta']]}, open(f'{root}/data/market/names.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
-out = {**head, 'stocks': [stock(c, 65) for c in liquid]}
+out = {**head, 'stocks': [stock(c, 65) for c in liquid] + [etf_stock(c) for c in ETF_TOP]}  # ETF는 거래대금 상위 100곳(61거래일 넘게 쌓인 것)
 json.dump(out, open(f'{root}/data/market/latest.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 print('latest', out['asof'], len(liquid), 'candidates,', len(codes_all), 'stock files,', sum(len(v) for v in disc.values()), 'disclosures,', sum(1 for v in fin.values() if v.get('c') or v.get('o')), 'financials')

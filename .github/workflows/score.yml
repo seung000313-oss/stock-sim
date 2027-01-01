@@ -1,0 +1,57 @@
+name: score
+# 후보 점수 다시 만들기 시험. 과거 ETF 시세를 받아 쌓고(실행마다 정해진 시간만큼), 다 받으면 tools/score.mjs로 고르는 법을 견준다.
+# 결과 숫자만 data/score.json으로 커밋한다. 원자료는 Actions 캐시에만 둔다.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['tools/score.mjs', 'core/score.js', '.github/workflows/score.yml']
+permissions:
+  contents: write
+concurrency:
+  group: score
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 받은 자료 불러오기
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache/bt
+          key: bt-${{ github.run_id }}
+          restore-keys: bt-
+      - name: 과거 자료 받기(ETF 포함)
+        id: h
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          DART_API_KEY: ${{ secrets.DART_API_KEY }}
+          CACHE_DIR: .cache
+          BT_BUDGET: '16800'
+          BT_ETF: '1'
+        timeout-minutes: 290
+        run: python3 -I -u tools/history.py
+      - name: 받은 자료 저장(실패해도 받은 만큼은 남긴다)
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/bt
+          key: bt-${{ github.run_id }}
+      - name: 고르는 법 견주기
+        if: steps.h.outputs.left == '0' && steps.h.outputs.etf_left == '0'
+        run: node --max-old-space-size=6000 tools/score.mjs .cache/bt data/score.json
+      - name: 결과 커밋
+        if: steps.h.outputs.left == '0' && steps.h.outputs.etf_left == '0'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/score.json
+          git diff --cached --quiet || (git commit -m "후보 점수 시험 결과 갱신" && for i in 1 2 3; do git pull --rebase -q origin main && git push && break; sleep 10; done)
