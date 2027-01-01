@@ -389,6 +389,8 @@ for c in list(ETFPX['px']):
     rows = sorted({r[0]: r for r in ETFPX['px'][c] if r[0] >= cut_e}.values()); ETFPX['px'][c] = rows
     if not rows: ETFPX['px'].pop(c); ETFPX['meta'].pop(c, None)
 keep('etfpx.json', ETFPX); log('ETF 시세 누적', len(ETFPX['days']), '거래일,', len(ETFPX['px']), '종목')
+if not ETF and ETFPX['px']:  # 오늘 ETF 목록을 못 받았으면 쌓아 둔 시세로 종목명 목록을 채운다(ETF 보유가 '모르는 종목'이 되지 않게)
+    ETF = [[c, ETFPX['meta'].get(c, c), 'ETF', 'ETF', rows[-1][4], rows[-1][0]] for c, rows in ETFPX['px'].items() if rows]; log('ETF 목록은 쌓아 둔 시세로 대신', len(ETF), '종목')
 def etf_stock(c):  # 종목 파일과 같은 모양. 재무 칸은 비운다
     rows = [[r[0], r[1] or r[4], r[2] or r[4], r[3] or r[4], r[4], r[5]] for r in ETFPX['px'][c] if r[4] > 0]
     return {'code': c, 'name': ETFPX['meta'].get(c, c), 'market': 'ETF', 'sector': 'ETF', 'px': rows[-65:], 'shares': None}
