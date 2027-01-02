@@ -1,0 +1,14 @@
+import {brief,checkSubscription,seoulDay} from './model.mjs';
+const $=id=>document.getElementById(id),status=s=>{$('status').textContent=s};
+let reg=null,sub=null;
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+$('platform').textContent=standalone?'홈 화면 앱으로 실행 중':'아이폰은 Safari 공유 → 홈 화면에 추가 후 앱에서 알림 등록을 진행하세요.';
+async function read(){try{const r=await fetch('../data/market/latest.json',{cache:'no-store'});if(!r.ok)throw Error();const p=brief(await r.json());$('brief').textContent=p?p.body+'\n기준일 '+p.date:'오늘 확인된 공개 종가 자료가 없습니다. 이전 자료나 예시로 알림을 만들지 않습니다.'}catch{$('brief').textContent='공개 시장 자료를 가져오지 못했습니다. 기존 복기실을 직접 확인하세요.'}}
+read();$('refresh').onclick=read;
+async function init(){try{if(!('serviceWorker'in navigator)||!('Notification'in window))throw Error();await navigator.serviceWorker.register('./sw.js',{scope:'./'});reg=await navigator.serviceWorker.ready;sub=await reg.pushManager?.getSubscription();$('copy').disabled=!sub;status(sub?'기기 구독 등록됨 / 발송 서버 연결 여부는 확인 필요':Notification.permission==='denied'?'알림 권한이 차단되어 있어요. 기기 설정을 확인하세요.':'알림 등록 전')}catch{status('이 환경에서는 시스템 알림을 사용할 수 없습니다. 앱 안 브리핑은 이용 가능합니다.')}}
+init();
+const decode=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-s.length%4)%4)),c=>c.charCodeAt(0));
+$('local').onclick=async()=>{try{if(!reg)throw Error();if(await Notification.requestPermission()!=='granted')return status('알림 권한이 허용되지 않았어요.');await reg.showNotification('투자 복기실 | 기기 테스트',{body:'이 기기 알림 테스트입니다. 서버 푸시 테스트는 아닙니다.',tag:'stock-local-test'});status('이 기기 알림 테스트 요청 완료. 잠금 화면 또는 알림 센터를 확인하세요.')}catch{status('시스템 알림 실패. 홈 화면 앱 여부와 권한을 확인하세요.')}};
+$('subscribe').onclick=async()=>{try{if(!reg?.pushManager)throw Error();const k=decode($('key').value.trim());if(k.length!==65||k[0]!==4)return status('올바른 VAPID 공개키를 입력해주세요.');if(await Notification.requestPermission()!=='granted')return status('알림 권한이 허용되지 않았어요.');if(sub){const existing=sub.options.applicationServerKey;const a=existing?new Uint8Array(existing):null;if(!a||a.length!==k.length||a.some((v,i)=>v!==k[i]))return status('기존 키의 구독을 먼저 해제 후 다시 연결하세요.')}else sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:k});if(!checkSubscription(sub.toJSON()))throw Error();$('copy').disabled=false;status('이 기기 구독 등록 완료. 보호된 GitHub Secrets 발송 설정 및 수신 시험은 필요합니다.')}catch{status('구독 등록 실패. 홈 화면 앱, 공개키, 권한을 확인하세요.')}};
+$('copy').onclick=async()=>{try{if(!sub||!checkSubscription(sub.toJSON()))throw Error();await navigator.clipboard.writeText(JSON.stringify(sub.toJSON()));status('구독 정보를 복사했어요. GitHub Secrets에만 붙여넣으세요.')}catch{status('복사 실패. 홈 화면 앱 권한을 확인해주세요.')}};
+$('off').onclick=async()=>{try{if(sub)await sub.unsubscribe();sub=null;$('copy').disabled=true;status('이 기기 구독을 해제했어요. GitHub Secrets도 제거하면 발송을 중단합니다.')}catch{status('구독 해제에 실패했어요.')}};
