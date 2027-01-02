@@ -9,6 +9,7 @@ GOKR, DART = os.environ.get('DATA_GO_KR_KEY', ''), os.environ.get('DART_API_KEY'
 CACHE = os.environ.get('CACHE_DIR', '.cache') + '/bt'
 START, END = dt.date.fromisoformat(os.environ.get('BT_START', '2023-01-02')), dt.date.fromisoformat(os.environ.get('BT_END', '2026-12-30'))
 BUDGET = int(os.environ.get('BT_BUDGET', 300 * 60))
+ROWS, WAIT = int(os.environ.get('BT_ROWS', 1000)), int(os.environ.get('BT_TIMEOUT', 90))  # 큰 쪽이 응답이 끊길 때 작게 나눠 묻는다
 PRICE = 'https://apis.data.go.kr/1160100/GetStockSecuritiesInfoService_V3/getStockPriceInfo_V3'
 INDEX = 'https://apis.data.go.kr/1160100/GetMarketIndexInfoService_V3/getStockMarketIndex_V3'
 ETF = 'https://apis.data.go.kr/1160100/GetSecuritiesProductInfoService_V3/getETFPriceInfo_V3'  # 금융위원회 증권상품시세정보(공공누리 제1유형)
@@ -26,7 +27,7 @@ def raw(url, tries=3):
     for k in range(tries):
         try:
             req = urllib.request.Request(url, headers={'User-Agent': 'stock-sim-backtest/1.0', 'Accept': 'application/json, */*'})
-            with urllib.request.urlopen(req, timeout=90) as r: return r.read()
+            with urllib.request.urlopen(req, timeout=WAIT) as r: return r.read()
         except urllib.error.HTTPError as e:
             if k == tries - 1: raise RuntimeError(mask(f'HTTP {e.code} {e.read()[:200]}')) from None
         except Exception as e:
@@ -44,9 +45,9 @@ def items(j):
 def day(d):
     rows, page, total = [], 1, None
     while True:
-        q = urllib.parse.urlencode({'serviceKey': GOKR, 'resultType': 'json', 'numOfRows': 1000, 'pageNo': page, 'basDt': d.strftime('%Y%m%d')}, safe='%')
+        q = urllib.parse.urlencode({'serviceKey': GOKR, 'resultType': 'json', 'numOfRows': ROWS, 'pageNo': page, 'basDt': d.strftime('%Y%m%d')}, safe='%')
         it, total = items(get(f'{PRICE}?{q}')); rows += it
-        if not it or len(rows) >= total or page >= 6: break
+        if not it or len(rows) >= total or page >= 6000 // ROWS: break
         page += 1
     # [코드, 이름, 시장, 시가, 고가, 저가, 종가, 거래량, 상장주식수]
     return [[x['srtnCd'], x['itmsNm'].strip(), x.get('mrktCtg'), num(x.get('mkp')), num(x.get('hipr')), num(x.get('lopr')), num(x.get('clpr')), num(x.get('trqu')), num(x.get('lstgStCnt'))] for x in rows if x.get('srtnCd') and x.get('mrktCtg') in ('KOSPI', 'KOSDAQ')]
@@ -76,9 +77,9 @@ def etfs():  # ETF 일별 시세. 주식 시세를 받은 거래일만 묻는다
         rows, page = [], 1
         try:
             while True:
-                q = urllib.parse.urlencode({'serviceKey': GOKR, 'resultType': 'json', 'numOfRows': 2000, 'pageNo': page, 'basDt': f[:8]}, safe='%')
+                q = urllib.parse.urlencode({'serviceKey': GOKR, 'resultType': 'json', 'numOfRows': min(2000, ROWS), 'pageNo': page, 'basDt': f[:8]}, safe='%')
                 it, total = items(get(f'{ETF}?{q}')); rows += it
-                if not it or len(rows) >= total or page >= 3: break
+                if not it or len(rows) >= total or page >= 6000 // min(2000, ROWS): break
                 page += 1
             bad = 0
         except Exception as e:
