@@ -1,0 +1,83 @@
+name: oos
+# 아직 보지 않은 과거 구간(2020~2022)에서 고정한 방법을 한 번 시험한다. 기간·범위·기준은 data/score_lock.json의 oos에 먼저 적었다.
+# 결과 숫자만 data/score_oos.json으로 커밋한다. 원자료는 Actions 캐시에만 둔다. 사이트 화면과 '추천' 조건은 바꾸지 않는다.
+on:
+  workflow_dispatch:
+    inputs:
+      round:
+        description: '이어 받기 횟수(8번까지)'
+        default: '1'
+  push:
+    branches: [main]
+    paths: ['tools/oos.mjs', '.github/workflows/oos.yml']
+permissions:
+  contents: write
+  actions: write   # 자료를 다 못 받으면 이어 받으려고 다시 실행한다
+concurrency:
+  group: oos
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 받은 자료 불러오기(2020~2023-01)
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache_old/bt
+          key: oos-${{ github.run_id }}
+          restore-keys: oos-
+      - name: 과거 자료 받기(2020-01-02~2023-01-31, ETF 포함)
+        id: h
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          DART_API_KEY: ${{ secrets.DART_API_KEY }}
+          CACHE_DIR: .cache_old
+          BT_START: '2020-01-02'
+          BT_END: '2023-01-31'
+          BT_BUDGET: '16800'
+          BT_ETF: '1'
+        timeout-minutes: 290
+        run: python3 -I -u tools/history.py
+      - name: 받은 자료 저장
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .cache_old/bt
+          key: oos-${{ github.run_id }}
+      - name: 고정한 방법 한 번 돌리기
+        if: steps.h.outputs.left == '0' && steps.h.outputs.etf_left == '0'
+        run: node --max-old-space-size=6000 tools/oos.mjs .cache_old/bt data/score_oos.json
+      - name: 지난 시험 기간 자료 불러오기(참고용 다시 재기)
+        if: steps.h.outputs.left == '0' && steps.h.outputs.etf_left == '0'
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache/bt
+          key: bt-ref-${{ github.run_id }}
+          restore-keys: bt-
+      - name: 지난 시험 기간을 주식끼리 다시 재기(새 시험 아님)
+        if: steps.h.outputs.left == '0' && steps.h.outputs.etf_left == '0'
+        env:
+          OOS_FROM: '2025-01-01'
+          OOS_TO: '2026-12-31'
+        run: test -d .cache/bt/px && node --max-old-space-size=6000 tools/oos.mjs .cache/bt data/score_oos_ref.json || echo '지난 기간 자료가 캐시에 없어 건너뜀'
+      - name: 결과 커밋
+        if: steps.h.outputs.left == '0' && steps.h.outputs.etf_left == '0'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/score_oos.json data/score_oos_ref.json 2>/dev/null || git add data/score_oos.json
+          git diff --cached --quiet || (git commit -m "과거 구간(2020~2022) 시험 결과" && for i in 1 2 3; do git pull --rebase -q origin main && git push && break; sleep 10; done)
+      - name: 다 못 받았으면 이어 받기
+        if: steps.h.outputs.left != '0' || steps.h.outputs.etf_left != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ROUND: ${{ inputs.round || '1' }}
+        run: if [ "$ROUND" -lt 8 ]; then gh workflow run oos.yml --ref main -f round=$((ROUND + 1)); else echo '8번 이어 받아도 다 못 받아 멈춰요'; fi
